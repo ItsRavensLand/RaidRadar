@@ -268,17 +268,55 @@ local function ExtractSlots(low)
 end
 
 local function IsLFMMessage(low)
-	-- Skip pure trade spam
-	if (find(low, "^wts ") or find(low, "^wtb ") or find(low, " wts ") or find(low, " wtb ")) and not find(low, "lfm") and not find(low, "lf%d+m") then
+	-- Block guild recruitment spam (EN / ES / PT / FR / DE / RU)
+	if find(low, "reclut") or find(low, "hermandad") or find(low, "recruit")
+		or find(low, "guild") or find(low, "rosters") or find(low, "horario")
+		or find(low, "por semana") or find(low, "sistema de loot") or find(low, "dkp")
+		or find(low, "discord%.gg") or find(low, "recrute") or find(low, "gilde")
+		or find(low, "raid diarias") or find(low, "apply") then
 		return false
 	end
-	if find(low, "guild") and (find(low, "recruit") or find(low, "looking for active") or find(low, "social")) then
+	-- Skip pure trade spam
+	if (find(low, "^wts ") or find(low, "^wtb ") or find(low, " wts ") or find(low, " wtb ")) and not find(low, "lfm") and not find(low, "lf%d+m") then
 		return false
 	end
 	if find(low, "lfm") or find(low, "lf%d+m") or find(low, "lf ") or find(low, "need ") or find(low, "last ") or find(low, "fresh ") or find(low, "%d+/%d+") then
 		return true
 	end
 	return false
+end
+
+local function BuildShortSummary(clean, low)
+	local roles = {}
+	if find(low, "tank") or find(low, "mt ") or find(low, "ot ") then roles[#roles + 1] = "|cff44aaffTank|r" end
+	if find(low, "heal") or find(low, "hpala") or find(low, "rdruid") or find(low, "rsham") or find(low, "disc") or find(low, "priest") then roles[#roles + 1] = "|cff33ff66Heal|r" end
+	if find(low, "rdps") or find(low, "ranged") then roles[#roles + 1] = "|cffffcc33RDPS|r"
+	elseif find(low, "mdps") or find(low, "melee") then roles[#roles + 1] = "|cffff8833MDPS|r"
+	elseif find(low, "dps") then roles[#roles + 1] = "|cffff6655DPS|r" end
+
+	local tags = {}
+	if find(low, "fresh") then tags[#tags + 1] = "Fresh" end
+	if find(low, "res") or find(low, "reserved") then tags[#tags + 1] = "|cffff8844Res|r" end
+	local bosses = match(low, "(%d+)%s*boss")
+	if bosses then tags[#tags + 1] = bosses .. " Boss" end
+
+	local prefix = ""
+	if #roles > 0 then
+		prefix = "Need: " .. table.concat(roles, ", ")
+	end
+	if #tags > 0 then
+		prefix = (prefix ~= "" and (prefix .. " |cff667788•|r ") or "") .. table.concat(tags, ", ")
+	end
+	if prefix ~= "" then
+		return prefix
+	end
+
+	-- Fallback: clean single-line truncated message
+	local oneLine = gsub(clean, "%s+", " ")
+	if #oneLine > 44 then
+		return string.sub(oneLine, 1, 41) .. "..."
+	end
+	return oneLine
 end
 
 local function MentionsPlayerClass(low)
@@ -310,6 +348,19 @@ function RR:IngestMessage(sender, rawMsg, channelLabel)
 	local gsReq = ExtractGS(low)
 	local slots = ExtractSlots(low)
 	local classMatch = MentionsPlayerClass(low)
+	local shortMsg = BuildShortSummary(clean, low)
+
+	-- Deduplicate identical spam macros posted by multiple people
+	local msgKey = string.sub(gsub(low, "%s+", " "), 1, 60)
+	for i = 1, #self.entries do
+		local e = self.entries[i]
+		if e.msgKey == msgKey and e.leaderKey ~= leaderKey then
+			e.time = now
+			tsort(self.entries, function(a, b) return a.time > b.time end)
+			self:UpdateGrid()
+			return
+		end
+	end
 
 	local existing = self.byLeader[leaderKey]
 	if existing then
@@ -318,6 +369,8 @@ function RR:IngestMessage(sender, rawMsg, channelLabel)
 		existing.gs = gsReq
 		existing.slots = slots
 		existing.msg = clean
+		existing.shortMsg = shortMsg
+		existing.msgKey = msgKey
 		existing.time = now
 		existing.classMatch = classMatch
 		existing.channel = channelLabel or ""
@@ -330,6 +383,8 @@ function RR:IngestMessage(sender, rawMsg, channelLabel)
 			gs = gsReq,
 			slots = slots,
 			msg = clean,
+			shortMsg = shortMsg,
+			msgKey = msgKey,
 			time = now,
 			classMatch = classMatch,
 			channel = channelLabel or "",
@@ -561,7 +616,7 @@ function RR:CreateUI()
 		{ x = 86,  w = 54,  label = "GS Req" },
 		{ x = 142, w = 54,  label = "Slots" },
 		{ x = 198, w = 96,  label = "Leader" },
-		{ x = 296, w = 315, label = "LFM Message (Hover for full text)" },
+		{ x = 296, w = 315, label = "Roles / Info (Hover for full msg)" },
 		{ x = 613, w = 36,  label = "Age" },
 		{ x = 654, w = 88,  label = "Action" },
 	}
@@ -641,8 +696,10 @@ function RR:CreateUI()
 		msgFS:SetFont(FONT, 10, "")
 		msgFS:SetPoint("LEFT", row, "LEFT", 296, 0)
 		msgFS:SetWidth(312)
-		msgFS:SetHeight(ROW_HEIGHT)
+		msgFS:SetHeight(16)
 		msgFS:SetJustifyH("LEFT")
+		if msgFS.SetWordWrap then msgFS:SetWordWrap(false) end
+		if msgFS.SetNonSpaceWrap then msgFS:SetNonSpaceWrap(false) end
 		row.msgFS = msgFS
 
 		local ageFS = row:CreateFontString(nil, "OVERLAY")
@@ -862,8 +919,8 @@ function RR:UpdateGrid()
 			row.leaderFS:SetText(entry.leader)
 			row.leaderFS:SetTextColor(0.95, 0.95, 0.98)
 
-			row.msgFS:SetText(entry.msg)
-			row.msgFS:SetTextColor(0.82, 0.85, 0.90)
+			row.msgFS:SetText(entry.shortMsg or entry.msg)
+			row.msgFS:SetTextColor(0.85, 0.88, 0.92)
 
 			row.ageFS:SetText(FormatAge(now - entry.time))
 
