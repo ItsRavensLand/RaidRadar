@@ -46,15 +46,15 @@ local CLASS_ALIASES = {
 }
 
 local FILTERS = {
-	{ key = "ALL",    label = "All",     color = { 0.85, 0.90, 0.95 } },
-	{ key = "ICC",    label = "ICC",     color = { 0.41, 0.80, 0.94 } },
-	{ key = "RS",     label = "RS",      color = { 1.00, 0.42, 0.25 } },
-	{ key = "TOC",    label = "ToC",     color = { 0.95, 0.80, 0.25 } },
-	{ key = "VOA",    label = "VoA",     color = { 0.55, 0.85, 1.00 } },
-	{ key = "WEEKLY", label = "Weekly",  color = { 0.30, 1.00, 0.45 } },
-	{ key = "FOSPOS", label = "FoS/PoS", color = { 0.78, 0.45, 1.00 } },
-	{ key = "DUN",    label = "RDF/Old", color = { 0.85, 0.72, 0.50 } },
-	{ key = "PVP",    label = "PvP",     color = { 1.00, 0.28, 0.35 } },
+	{ key = "ALL",    label = "All",     color = { 0.86, 0.88, 0.90 } },
+	{ key = "ICC",    label = "ICC",     color = { 0.62, 0.78, 0.90 } },
+	{ key = "RS",     label = "RS",      color = { 0.88, 0.56, 0.46 } },
+	{ key = "TOC",    label = "ToC",     color = { 0.86, 0.76, 0.48 } },
+	{ key = "VOA",    label = "VoA",     color = { 0.64, 0.80, 0.88 } },
+	{ key = "WEEKLY", label = "Weekly",  color = { 0.56, 0.82, 0.62 } },
+	{ key = "FOSPOS", label = "FoS/PoS", color = { 0.74, 0.62, 0.86 } },
+	{ key = "DUN",    label = "RDF/Old", color = { 0.76, 0.72, 0.64 } },
+	{ key = "PVP",    label = "PvP",     color = { 0.86, 0.48, 0.50 } },
 }
 
 local FILTER_COLORS = {}
@@ -85,8 +85,8 @@ local function ApplyBox(frame, bgAlpha)
 		edgeSize = 1,
 		insets = { left = 0, right = 0, top = 0, bottom = 0 },
 	})
-	frame:SetBackdropColor(0.06, 0.07, 0.09, bgAlpha or 0.94)
-	frame:SetBackdropBorderColor(0.20, 0.24, 0.30, 1)
+	frame:SetBackdropColor(0.07, 0.07, 0.08, bgAlpha or 0.96)
+	frame:SetBackdropBorderColor(0.18, 0.19, 0.21, 1)
 end
 
 local function FormatAge(sec)
@@ -288,15 +288,15 @@ end
 
 local function BuildShortSummary(clean, low)
 	local roles = {}
-	if find(low, "tank") or find(low, "mt ") or find(low, "ot ") then roles[#roles + 1] = "|cff44aaffTank|r" end
-	if find(low, "heal") or find(low, "hpala") or find(low, "rdruid") or find(low, "rsham") or find(low, "disc") or find(low, "priest") then roles[#roles + 1] = "|cff33ff66Heal|r" end
-	if find(low, "rdps") or find(low, "ranged") then roles[#roles + 1] = "|cffffcc33RDPS|r"
-	elseif find(low, "mdps") or find(low, "melee") then roles[#roles + 1] = "|cffff8833MDPS|r"
-	elseif find(low, "dps") then roles[#roles + 1] = "|cffff6655DPS|r" end
+	if find(low, "tank") or find(low, "mt ") or find(low, "ot ") then roles[#roles + 1] = "|cff7ca8ccTank|r" end
+	if find(low, "heal") or find(low, "hpala") or find(low, "rdruid") or find(low, "rsham") or find(low, "disc") or find(low, "priest") then roles[#roles + 1] = "|cff72b884Heal|r" end
+	if find(low, "rdps") or find(low, "ranged") then roles[#roles + 1] = "|cffccb870RDPS|r"
+	elseif find(low, "mdps") or find(low, "melee") then roles[#roles + 1] = "|cffcc9466MDPS|r"
+	elseif find(low, "dps") then roles[#roles + 1] = "|cffcc7872DPS|r" end
 
 	local tags = {}
 	if find(low, "fresh") then tags[#tags + 1] = "Fresh" end
-	if find(low, "res") or find(low, "reserved") then tags[#tags + 1] = "|cffff8844Res|r" end
+	if find(low, "res") or find(low, "reserved") then tags[#tags + 1] = "|cffb58963Res|r" end
 	local bosses = match(low, "(%d+)%s*boss")
 	if bosses then tags[#tags + 1] = bosses .. " Boss" end
 
@@ -455,31 +455,39 @@ end
 
 -- Grid UI Construction ----------------------------------------------
 
+local function SetBtnActive(btn, active)
+	btn.activeHighlight = active
+	if active then
+		btn:SetBackdropBorderColor(0.42, 0.48, 0.56, 1)
+		btn:SetBackdropColor(0.18, 0.21, 0.25, 1)
+		btn.label:SetTextColor(0.96, 0.97, 0.99)
+	else
+		btn:SetBackdropBorderColor(0.18, 0.19, 0.22, 1)
+		btn:SetBackdropColor(0.10, 0.11, 0.13, 0.96)
+		btn.label:SetTextColor(0.75, 0.78, 0.82)
+	end
+end
+
 local function CreateMiniButton(parent, width, height, text)
 	local btn = CreateFrame("Button", nil, parent)
 	btn:SetSize(width, height)
-	ApplyBox(btn, 0.95)
-	btn:SetBackdropColor(0.12, 0.14, 0.18, 0.95)
+	ApplyBox(btn, 0.96)
+	btn:SetBackdropColor(0.10, 0.11, 0.13, 0.96)
+	btn:SetBackdropBorderColor(0.18, 0.19, 0.22, 1)
 
 	local fs = btn:CreateFontString(nil, "OVERLAY")
-	fs:SetFont(FONT, 10, "OUTLINE")
+	fs:SetFont(FONT, 10, "")
 	fs:SetPoint("CENTER", btn, "CENTER", 0, 0)
 	fs:SetText(text or "")
-	fs:SetTextColor(0.92, 0.95, 1.0)
+	fs:SetTextColor(0.84, 0.86, 0.90)
 	btn.label = fs
 
 	btn:SetScript("OnEnter", function(self)
-		self:SetBackdropBorderColor(0.0, 0.90, 1.0, 1)
-		self:SetBackdropColor(0.18, 0.22, 0.28, 1)
+		self:SetBackdropBorderColor(0.36, 0.40, 0.46, 1)
+		self:SetBackdropColor(0.16, 0.18, 0.21, 1)
 	end)
 	btn:SetScript("OnLeave", function(self)
-		if self.activeHighlight then
-			self:SetBackdropBorderColor(0.0, 0.90, 1.0, 1)
-			self:SetBackdropColor(0.08, 0.28, 0.34, 1)
-		else
-			self:SetBackdropBorderColor(0.22, 0.26, 0.32, 1)
-			self:SetBackdropColor(0.12, 0.14, 0.18, 0.95)
-		end
+		SetBtnActive(self, self.activeHighlight == true)
 	end)
 	return btn
 end
@@ -503,8 +511,8 @@ function RR:CreateUI()
 		RaidRadarDB = RaidRadarDB or {}
 		RaidRadarDB.pos = { point, relPoint, x, y }
 	end)
-	ApplyBox(f, 0.95)
-	f:SetBackdropBorderColor(0.0, 0.78, 0.95, 0.85)
+	ApplyBox(f, 0.96)
+	f:SetBackdropBorderColor(0.20, 0.22, 0.25, 1)
 	f:Hide()
 	tinsert(UISpecialFrames, "RaidRadarFrame")
 	self.frame = f
@@ -515,13 +523,13 @@ function RR:CreateUI()
 	header:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
 	header:SetPoint("TOPRIGHT", f, "TOPRIGHT", -1, -1)
 	ApplyBox(header, 1)
-	header:SetBackdropColor(0.08, 0.10, 0.14, 1)
-	header:SetBackdropBorderColor(0.15, 0.20, 0.26, 1)
+	header:SetBackdropColor(0.09, 0.10, 0.12, 1)
+	header:SetBackdropBorderColor(0.16, 0.17, 0.19, 1)
 
 	local title = header:CreateFontString(nil, "OVERLAY")
-	title:SetFont(FONT, 13, "OUTLINE")
+	title:SetFont(FONT, 12, "")
 	title:SetPoint("LEFT", header, "LEFT", 10, 0)
-	title:SetText("|cff00e5ffRaidRadar|r")
+	title:SetText("|cffe2e6ecRaidRadar|r")
 
 	local tabFind = CreateMiniButton(header, 78, 20, "Find Raid")
 	tabFind:SetPoint("LEFT", title, "RIGHT", 14, 0)
@@ -638,41 +646,73 @@ function RR:CreateUI()
 	}
 	for _, c in ipairs(COLS) do
 		local hfs = colBar:CreateFontString(nil, "OVERLAY")
-		hfs:SetFont(FONT, 10, "OUTLINE")
+		hfs:SetFont(FONT, 10, "")
 		hfs:SetPoint("LEFT", colBar, "LEFT", c.x, 0)
-		hfs:SetTextColor(0.65, 0.85, 1.0)
+		hfs:SetTextColor(0.58, 0.62, 0.68)
 		hfs:SetText(c.label)
 	end
 
-	-- Grid Container (MouseWheel scrollable)
+	-- Grid Container (MouseWheel + Minimal Scrollbar)
 	local gridBox = CreateFrame("Frame", nil, fp)
 	gridBox:SetSize(W - 20, VISIBLE_ROWS * ROW_HEIGHT + 4)
 	gridBox:SetPoint("TOPLEFT", colBar, "BOTTOMLEFT", 0, -2)
-	ApplyBox(gridBox, 0.9)
-	gridBox:SetBackdropColor(0.04, 0.05, 0.07, 0.92)
-	gridBox:EnableMouseWheel(true)
-	gridBox:SetScript("OnMouseWheel", function(_, delta)
+	ApplyBox(gridBox, 0.96)
+	gridBox:SetBackdropColor(0.05, 0.05, 0.06, 0.96)
+
+	local function HandleGridScroll(_, delta)
 		local filtered = RR:GetFilteredEntries()
 		local maxOff = max(0, #filtered - VISIBLE_ROWS)
 		RR.scrollOffset = max(0, min(maxOff, RR.scrollOffset - delta))
 		RR:UpdateGrid()
-	end)
+	end
+	gridBox:EnableMouseWheel(true)
+	gridBox:SetScript("OnMouseWheel", HandleGridScroll)
 	self.gridBox = gridBox
 
+	-- Minimal 6px vertical scrollbar on right edge of gridBox
+	local sb = CreateFrame("Slider", nil, gridBox)
+	sb:SetOrientation("VERTICAL")
+	sb:SetSize(6, VISIBLE_ROWS * ROW_HEIGHT)
+	sb:SetPoint("TOPRIGHT", gridBox, "TOPRIGHT", -3, -2)
+	sb:SetMinMaxValues(0, 0)
+	sb:SetValueStep(1)
+	sb:SetValue(0)
+	local sbTrack = sb:CreateTexture(nil, "BACKGROUND")
+	sbTrack:SetAllPoints(sb)
+	sbTrack:SetTexture(WHITE_TEX)
+	sbTrack:SetVertexColor(0.11, 0.12, 0.14, 1)
+	local sbThumb = sb:CreateTexture(nil, "OVERLAY")
+	sbThumb:SetSize(6, 36)
+	sbThumb:SetTexture(WHITE_TEX)
+	sbThumb:SetVertexColor(0.32, 0.36, 0.42, 1)
+	sb:SetThumbTexture(sbThumb)
+	sb:SetScript("OnValueChanged", function(_, val)
+		local newOff = floor(val + 0.5)
+		if newOff ~= RR.scrollOffset then
+			RR.scrollOffset = newOff
+			RR:UpdateGrid()
+		end
+	end)
+	sb:EnableMouseWheel(true)
+	sb:SetScript("OnMouseWheel", HandleGridScroll)
+	self.scrollBar = sb
+
 	local emptyText = gridBox:CreateFontString(nil, "OVERLAY")
-	emptyText:SetFont(FONT, 12, "OUTLINE")
+	emptyText:SetFont(FONT, 11, "")
 	emptyText:SetPoint("CENTER", gridBox, "CENTER", 0, 0)
-	emptyText:SetTextColor(0.50, 0.55, 0.62)
-	emptyText:SetText("Listening to /global & chat for LFM groups... (type /rr test to preview)")
+	emptyText:SetTextColor(0.48, 0.52, 0.58)
+	emptyText:SetText("Listening to /global for LFM groups... (/rr test to preview)")
 	self.emptyText = emptyText
 
 	-- Grid Rows
 	self.rows = {}
 	for i = 1, VISIBLE_ROWS do
 		local row = CreateFrame("Frame", nil, gridBox)
-		row:SetSize(W - 24, ROW_HEIGHT)
+		row:SetSize(W - 34, ROW_HEIGHT)
 		row:SetPoint("TOPLEFT", gridBox, "TOPLEFT", 2, -2 - (i - 1) * ROW_HEIGHT)
 		row:EnableMouse(true)
+		row:EnableMouseWheel(true)
+		row:SetScript("OnMouseWheel", HandleGridScroll)
 
 		local bg = row:CreateTexture(nil, "BACKGROUND")
 		bg:SetAllPoints(row)
@@ -775,9 +815,9 @@ function RR:CreateUI()
 	footer:SetBackdropColor(0.07, 0.08, 0.11, 0.98)
 
 	local profLabel = footer:CreateFontString(nil, "OVERLAY")
-	profLabel:SetFont(FONT, 10, "OUTLINE")
+	profLabel:SetFont(FONT, 10, "")
 	profLabel:SetPoint("TOPLEFT", footer, "TOPLEFT", 8, -8)
-	profLabel:SetText("|cff00e5ffAuto-Whisper Message|r |cff8899aa(auto-detects your Spec, Talents & GearScore — editable):|r")
+	profLabel:SetText("|cffc8ced8Auto-Whisper|r |cff6e7681(auto-detects Spec, Talents & GearScore — editable)|r")
 
 	-- Role quick toggles
 	local roles = { "Auto", "DPS", "Tank", "Heal" }
@@ -806,8 +846,8 @@ function RR:CreateUI()
 	wBox:SetAutoFocus(false)
 	wBox:SetTextInsets(8, 8, 0, 0)
 	ApplyBox(wBox, 1)
-	wBox:SetBackdropColor(0.03, 0.04, 0.06, 1)
-	wBox:SetBackdropBorderColor(0.18, 0.35, 0.45, 1)
+	wBox:SetBackdropColor(0.04, 0.04, 0.05, 1)
+	wBox:SetBackdropBorderColor(0.20, 0.22, 0.26, 1)
 	wBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 	wBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
 	wBox:SetScript("OnTextChanged", function(self, isUser)
@@ -840,8 +880,8 @@ function RR:CreateUI()
 	mini:EnableMouse(true)
 	mini:RegisterForDrag("LeftButton")
 	mini:SetClampedToScreen(true)
-	ApplyBox(mini, 0.9)
-	mini:SetBackdropBorderColor(0.0, 0.80, 0.95, 0.9)
+	ApplyBox(mini, 0.94)
+	mini:SetBackdropBorderColor(0.24, 0.26, 0.30, 1)
 	mini:SetScript("OnDragStart", mini.StartMoving)
 	mini:SetScript("OnDragStop", function(self)
 		self:StopMovingOrSizing()
@@ -853,9 +893,9 @@ function RR:CreateUI()
 		RR:Toggle()
 	end)
 	local miniFS = mini:CreateFontString(nil, "OVERLAY")
-	miniFS:SetFont(FONT, 10, "OUTLINE")
+	miniFS:SetFont(FONT, 10, "")
 	miniFS:SetPoint("CENTER", mini, "CENTER", 0, 0)
-	miniFS:SetText("|cff00e5ffRaidRadar|r")
+	miniFS:SetText("|cffd4d8dfRaidRadar|r")
 	mini.label = miniFS
 	self.toggleBtn = mini
 
@@ -998,9 +1038,9 @@ function RR:CreateLeaderPanel(parent, W, H)
 
 	local function AddSectionLabel(text, y)
 		local fs = lp:CreateFontString(nil, "OVERLAY")
-		fs:SetFont(FONT, 10, "OUTLINE")
+		fs:SetFont(FONT, 10, "")
 		fs:SetPoint("TOPLEFT", lp, "TOPLEFT", 14, y)
-		fs:SetTextColor(0.0, 0.88, 1.0)
+		fs:SetTextColor(0.62, 0.66, 0.72)
 		fs:SetText(text)
 		return fs
 	end
@@ -1141,8 +1181,8 @@ function RR:CreateLeaderPanel(parent, W, H)
 	prevBox:SetAutoFocus(false)
 	prevBox:SetTextInsets(8, 8, 0, 0)
 	ApplyBox(prevBox, 1)
-	prevBox:SetBackdropColor(0.03, 0.05, 0.08, 1)
-	prevBox:SetBackdropBorderColor(0.0, 0.78, 0.95, 0.9)
+	prevBox:SetBackdropColor(0.04, 0.04, 0.05, 1)
+	prevBox:SetBackdropBorderColor(0.24, 0.27, 0.32, 1)
 	prevBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 	prevBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
 	prevBox:SetScript("OnTextChanged", function(_, isUser)
@@ -1166,20 +1206,17 @@ function RR:CreateLeaderPanel(parent, W, H)
 		cx = cx + 66
 	end
 
-	local postBtn = CreateMiniButton(lp, 130, 28, "Post to Chat")
+	local postBtn = CreateMiniButton(lp, 130, 26, "Post to Chat")
 	postBtn:SetPoint("BOTTOMRIGHT", lp, "BOTTOMRIGHT", -14, 18)
-	postBtn.label:SetFont(FONT, 11, "OUTLINE")
-	postBtn.label:SetTextColor(0.30, 1.0, 0.45)
-	postBtn:SetBackdropBorderColor(0.20, 0.85, 0.35, 1)
+	postBtn.label:SetTextColor(0.65, 0.92, 0.72)
+	postBtn:SetBackdropBorderColor(0.26, 0.42, 0.30, 1)
 	postBtn:SetScript("OnClick", function()
 		RR:PostLeaderMessage()
 	end)
 
-	local copyBtn = CreateMiniButton(lp, 118, 28, "Copy Text")
+	local copyBtn = CreateMiniButton(lp, 110, 26, "Copy Text")
 	copyBtn:SetPoint("RIGHT", postBtn, "LEFT", -8, 0)
-	copyBtn.label:SetFont(FONT, 11, "OUTLINE")
-	copyBtn.label:SetTextColor(0.0, 0.92, 1.0)
-	copyBtn:SetBackdropBorderColor(0.0, 0.78, 0.95, 1)
+	copyBtn.label:SetTextColor(0.84, 0.88, 0.94)
 	copyBtn:SetScript("OnClick", function()
 		if RR.leadPreviewBox then
 			RR.leadPreviewBox:SetFocus()
@@ -1188,7 +1225,7 @@ function RR:CreateLeaderPanel(parent, W, H)
 		end
 	end)
 
-	local resetBtn = CreateMiniButton(lp, 76, 28, "Reset")
+	local resetBtn = CreateMiniButton(lp, 70, 26, "Reset")
 	resetBtn:SetPoint("RIGHT", copyBtn, "LEFT", -8, 0)
 	resetBtn:SetScript("OnClick", function()
 		RR.leadCfg.tank = 0
@@ -1210,52 +1247,20 @@ end
 function RR:UpdateLeaderStyles()
 	if self.leadRaidBtns then
 		for _, b in ipairs(self.leadRaidBtns) do
-			local active = (b.raidDef.label == self.leadCfg.raid)
-			b.activeHighlight = active
-			if active then
-				b:SetBackdropBorderColor(0.0, 0.90, 1.0, 1)
-				b:SetBackdropColor(0.08, 0.28, 0.34, 1)
-			else
-				b:SetBackdropBorderColor(0.22, 0.26, 0.32, 1)
-				b:SetBackdropColor(0.12, 0.14, 0.18, 0.95)
-			end
+			SetBtnActive(b, b.raidDef.label == self.leadCfg.raid)
 		end
 	end
 	if self.leadGsBtns then
 		for _, b in ipairs(self.leadGsBtns) do
-			local active = (b.gsVal == self.leadCfg.gs)
-			b.activeHighlight = active
-			if active then
-				b:SetBackdropBorderColor(1.0, 0.85, 0.25, 1)
-				b:SetBackdropColor(0.28, 0.22, 0.06, 1)
-			else
-				b:SetBackdropBorderColor(0.22, 0.26, 0.32, 1)
-				b:SetBackdropColor(0.12, 0.14, 0.18, 0.95)
-			end
+			SetBtnActive(b, b.gsVal == self.leadCfg.gs)
 		end
 	end
 	if self.leadSizeBtn then
-		local active = self.leadCfg.includeSize
-		self.leadSizeBtn.activeHighlight = active
-		if active then
-			self.leadSizeBtn:SetBackdropBorderColor(0.25, 0.85, 0.40, 1)
-			self.leadSizeBtn:SetBackdropColor(0.08, 0.24, 0.12, 1)
-		else
-			self.leadSizeBtn:SetBackdropBorderColor(0.22, 0.26, 0.32, 1)
-			self.leadSizeBtn:SetBackdropColor(0.12, 0.14, 0.18, 0.95)
-		end
+		SetBtnActive(self.leadSizeBtn, self.leadCfg.includeSize == true)
 	end
 	if self.leadChanBtns then
 		for _, b in ipairs(self.leadChanBtns) do
-			local active = (b.chanVal == self.leadCfg.channel)
-			b.activeHighlight = active
-			if active then
-				b:SetBackdropBorderColor(0.0, 0.90, 1.0, 1)
-				b:SetBackdropColor(0.08, 0.28, 0.34, 1)
-			else
-				b:SetBackdropBorderColor(0.22, 0.26, 0.32, 1)
-				b:SetBackdropColor(0.12, 0.14, 0.18, 0.95)
-			end
+			SetBtnActive(b, b.chanVal == self.leadCfg.channel)
 		end
 	end
 end
@@ -1273,62 +1278,28 @@ function RR:SetActiveTab(tab)
 	if self.pauseBtn then if isFind then self.pauseBtn:Show() else self.pauseBtn:Hide() end end
 	if self.countText then if isFind then self.countText:Show() else self.countText:Hide() end end
 
-	if self.tabFind then
-		self.tabFind.activeHighlight = isFind
-		if isFind then
-			self.tabFind:SetBackdropBorderColor(0.0, 0.90, 1.0, 1)
-			self.tabFind:SetBackdropColor(0.08, 0.28, 0.34, 1)
-		else
-			self.tabFind:SetBackdropBorderColor(0.22, 0.26, 0.32, 1)
-			self.tabFind:SetBackdropColor(0.12, 0.14, 0.18, 0.95)
-		end
-	end
-	if self.tabLead then
-		self.tabLead.activeHighlight = not isFind
-		if not isFind then
-			self.tabLead:SetBackdropBorderColor(0.25, 1.0, 0.45, 1)
-			self.tabLead:SetBackdropColor(0.08, 0.26, 0.14, 1)
-		else
-			self.tabLead:SetBackdropBorderColor(0.22, 0.26, 0.32, 1)
-			self.tabLead:SetBackdropColor(0.12, 0.14, 0.18, 0.95)
-		end
-	end
+	if self.tabFind then SetBtnActive(self.tabFind, isFind) end
+	if self.tabLead then SetBtnActive(self.tabLead, not isFind) end
 end
 
 function RR:UpdateFilterStyles()
 	if not self.filterButtons then return end
 	for _, b in ipairs(self.filterButtons) do
-		local active = (b.filterKey == self.activeFilter)
-		b.activeHighlight = active
-		if active then
-			b:SetBackdropBorderColor(0.0, 0.90, 1.0, 1)
-			b:SetBackdropColor(0.08, 0.28, 0.34, 1)
-		else
-			b:SetBackdropBorderColor(0.22, 0.26, 0.32, 1)
-			b:SetBackdropColor(0.12, 0.14, 0.18, 0.95)
-		end
+		SetBtnActive(b, b.filterKey == self.activeFilter)
 	end
 end
 
 function RR:UpdateRoleStyles()
 	if not self.roleButtons then return end
 	for _, b in ipairs(self.roleButtons) do
-		local active = (b.roleVal == self.roleOverride)
-		b.activeHighlight = active
-		if active then
-			b:SetBackdropBorderColor(0.0, 0.90, 1.0, 1)
-			b:SetBackdropColor(0.08, 0.28, 0.34, 1)
-		else
-			b:SetBackdropBorderColor(0.22, 0.26, 0.32, 1)
-			b:SetBackdropColor(0.12, 0.14, 0.18, 0.95)
-		end
+		SetBtnActive(b, b.roleVal == self.roleOverride)
 	end
 end
 
 function RR:UpdateGrid()
 	if self.toggleBtn then
 		local n = #self.entries
-		self.toggleBtn.label:SetText(n > 0 and format("|cff00e5ffRR|r |cff33ff66(%d)|r", n) or "|cff00e5ffRaidRadar|r")
+		self.toggleBtn.label:SetText(n > 0 and format("|cffd4d8dfRR|r |cff88aa94(%d)|r", n) or "|cffd4d8dfRaidRadar|r")
 	end
 
 	if not self.frame or not self.frame:IsShown() then return end
@@ -1341,6 +1312,16 @@ function RR:UpdateGrid()
 
 	local maxOff = max(0, total - VISIBLE_ROWS)
 	if self.scrollOffset > maxOff then self.scrollOffset = maxOff end
+
+	if self.scrollBar then
+		self.scrollBar:SetMinMaxValues(0, maxOff)
+		self.scrollBar:SetValue(self.scrollOffset)
+		if maxOff > 0 then
+			self.scrollBar:Show()
+		else
+			self.scrollBar:Hide()
+		end
+	end
 
 	if total == 0 then
 		self.emptyText:Show()
@@ -1416,7 +1397,7 @@ function RR:CreateDetailWindow()
 	df:SetScript("OnDragStart", df.StartMoving)
 	df:SetScript("OnDragStop", df.StopMovingOrSizing)
 	ApplyBox(df, 0.98)
-	df:SetBackdropBorderColor(0.0, 0.85, 1.0, 1)
+	df:SetBackdropBorderColor(0.26, 0.29, 0.34, 1)
 	df:Hide()
 	tinsert(UISpecialFrames, "RaidRadarDetailFrame")
 
