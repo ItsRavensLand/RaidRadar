@@ -652,6 +652,15 @@ function RR:CreateUI()
 		hfs:SetText(c.label)
 	end
 
+	local COL_DIVIDERS = { 82, 138, 194, 292, 609, 649 }
+	for _, dx in ipairs(COL_DIVIDERS) do
+		local hDiv = colBar:CreateTexture(nil, "OVERLAY")
+		hDiv:SetSize(1, 20)
+		hDiv:SetPoint("TOPLEFT", colBar, "TOPLEFT", dx, 0)
+		hDiv:SetTexture(WHITE_TEX)
+		hDiv:SetVertexColor(0.16, 0.17, 0.20, 0.9)
+	end
+
 	-- Grid Container (MouseWheel + Minimal Scrollbar)
 	local gridBox = CreateFrame("Frame", nil, fp)
 	gridBox:SetSize(W - 20, VISIBLE_ROWS * ROW_HEIGHT + 4)
@@ -719,6 +728,22 @@ function RR:CreateUI()
 		bg:SetTexture(WHITE_TEX)
 		row.bg = bg
 		row.even = (i % 2 == 0)
+
+		-- Subtle horizontal row hairline + vertical cell dividers
+		local hLine = row:CreateTexture(nil, "BORDER")
+		hLine:SetHeight(1)
+		hLine:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+		hLine:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
+		hLine:SetTexture(WHITE_TEX)
+		hLine:SetVertexColor(0.14, 0.15, 0.18, 0.85)
+
+		for _, dx in ipairs(COL_DIVIDERS) do
+			local vLine = row:CreateTexture(nil, "BORDER")
+			vLine:SetSize(1, ROW_HEIGHT)
+			vLine:SetPoint("TOPLEFT", row, "TOPLEFT", dx - 2, 0)
+			vLine:SetTexture(WHITE_TEX)
+			vLine:SetVertexColor(0.15, 0.16, 0.19, 0.85)
+		end
 
 		local raidFS = row:CreateFontString(nil, "OVERLAY")
 		raidFS:SetFont(FONT, 10, "OUTLINE")
