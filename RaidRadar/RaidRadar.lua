@@ -719,6 +719,11 @@ function RR:CreateUI()
 		end)
 		row.wBtn = wBtn
 
+		row:SetScript("OnMouseUp", function(self, mouseBtn)
+			if self.entry and mouseBtn == "LeftButton" then
+				RR:ShowDetailWindow(self.entry)
+			end
+		end)
 		row:SetScript("OnEnter", function(self)
 			self.bg:SetVertexColor(0.14, 0.22, 0.30, 0.9)
 			if self.entry then
@@ -727,7 +732,7 @@ function RR:CreateUI()
 				GameTooltip:AddLine(self.entry.msg, 1, 1, 1, true)
 				GameTooltip:AddLine(" ")
 				GameTooltip:AddLine("GS Req: " .. self.entry.gs .. "   |   Slots: " .. self.entry.slots, 1, 0.85, 0.25)
-				GameTooltip:AddLine("Click [Whisper] to send your spec & GS automatically", 0.4, 1, 0.5)
+				GameTooltip:AddLine("Click row for full details  •  Click [Whisper] for 1-click invite", 0.4, 1, 0.5)
 				GameTooltip:Show()
 			end
 		end)
@@ -950,10 +955,149 @@ function RR:UpdateGrid()
 	end
 end
 
+function RR:CreateDetailWindow()
+	if self.detailFrame then return end
+
+	local df = CreateFrame("Frame", "RaidRadarDetailFrame", UIParent)
+	df:SetSize(440, 230)
+	df:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+	df:SetFrameStrata("FULLSCREEN_DIALOG")
+	df:SetMovable(true)
+	df:EnableMouse(true)
+	df:RegisterForDrag("LeftButton")
+	df:SetClampedToScreen(true)
+	df:SetScript("OnDragStart", df.StartMoving)
+	df:SetScript("OnDragStop", df.StopMovingOrSizing)
+	ApplyBox(df, 0.98)
+	df:SetBackdropBorderColor(0.0, 0.85, 1.0, 1)
+	df:Hide()
+	tinsert(UISpecialFrames, "RaidRadarDetailFrame")
+
+	local hdr = CreateFrame("Frame", nil, df)
+	hdr:SetHeight(26)
+	hdr:SetPoint("TOPLEFT", df, "TOPLEFT", 1, -1)
+	hdr:SetPoint("TOPRIGHT", df, "TOPRIGHT", -1, -1)
+	ApplyBox(hdr, 1)
+	hdr:SetBackdropColor(0.08, 0.11, 0.16, 1)
+
+	local title = hdr:CreateFontString(nil, "OVERLAY")
+	title:SetFont(FONT, 12, "OUTLINE")
+	title:SetPoint("LEFT", hdr, "LEFT", 10, 0)
+	df.title = title
+
+	local closeBtn = CreateMiniButton(hdr, 20, 18, "X")
+	closeBtn:SetPoint("RIGHT", hdr, "RIGHT", -4, 0)
+	closeBtn.label:SetTextColor(1, 0.4, 0.4)
+	closeBtn:SetScript("OnClick", function() df:Hide() end)
+
+	local meta = df:CreateFontString(nil, "OVERLAY")
+	meta:SetFont(FONT, 10, "OUTLINE")
+	meta:SetPoint("TOPLEFT", df, "TOPLEFT", 12, -34)
+	meta:SetPoint("TOPRIGHT", df, "TOPRIGHT", -12, -34)
+	meta:SetJustifyH("LEFT")
+	df.meta = meta
+
+	local rolesFS = df:CreateFontString(nil, "OVERLAY")
+	rolesFS:SetFont(FONT, 10, "OUTLINE")
+	rolesFS:SetPoint("TOPLEFT", df, "TOPLEFT", 12, -52)
+	rolesFS:SetPoint("TOPRIGHT", df, "TOPRIGHT", -12, -52)
+	rolesFS:SetJustifyH("LEFT")
+	df.rolesFS = rolesFS
+
+	local msgBox = CreateFrame("Frame", nil, df)
+	msgBox:SetPoint("TOPLEFT", df, "TOPLEFT", 12, -72)
+	msgBox:SetPoint("BOTTOMRIGHT", df, "BOTTOMRIGHT", -12, 42)
+	ApplyBox(msgBox, 1)
+	msgBox:SetBackdropColor(0.03, 0.04, 0.06, 1)
+	msgBox:SetBackdropBorderColor(0.16, 0.22, 0.28, 1)
+
+	local fullMsg = msgBox:CreateFontString(nil, "OVERLAY")
+	fullMsg:SetFont(FONT, 11, "")
+	fullMsg:SetPoint("TOPLEFT", msgBox, "TOPLEFT", 8, -8)
+	fullMsg:SetPoint("BOTTOMRIGHT", msgBox, "BOTTOMRIGHT", -8, 8)
+	fullMsg:SetJustifyH("LEFT")
+	fullMsg:SetJustifyV("TOP")
+	fullMsg:SetTextColor(0.95, 0.96, 0.98)
+	df.fullMsg = fullMsg
+
+	local btnWhisper = CreateMiniButton(df, 134, 24, "1-Click Whisper")
+	btnWhisper:SetPoint("BOTTOMLEFT", df, "BOTTOMLEFT", 12, 10)
+	btnWhisper.label:SetTextColor(0.30, 1.0, 0.50)
+	btnWhisper:SetBackdropBorderColor(0.20, 0.75, 0.35, 1)
+	btnWhisper:SetScript("OnClick", function()
+		if df.entry then
+			RR:WhisperLeader(df.entry)
+			df:Hide()
+		end
+	end)
+
+	local btnChat = CreateMiniButton(df, 108, 24, "Custom /w")
+	btnChat:SetPoint("LEFT", btnWhisper, "RIGHT", 6, 0)
+	btnChat:SetScript("OnClick", function()
+		if df.entry and ChatFrame_OpenChat then
+			ChatFrame_OpenChat("/w " .. df.entry.leader .. " ")
+		end
+	end)
+
+	local btnWho = CreateMiniButton(df, 78, 24, "/who")
+	btnWho:SetPoint("LEFT", btnChat, "RIGHT", 6, 0)
+	btnWho:SetScript("OnClick", function()
+		if df.entry and SendWho then
+			SendWho('n-"' .. df.entry.leader .. '"')
+		end
+	end)
+
+	local btnRemove = CreateMiniButton(df, 78, 24, "Remove")
+	btnRemove:SetPoint("BOTTOMRIGHT", df, "BOTTOMRIGHT", -12, 10)
+	btnRemove.label:SetTextColor(1, 0.45, 0.45)
+	btnRemove:SetScript("OnClick", function()
+		if df.entry then
+			local key = df.entry.leaderKey
+			RR.byLeader[key] = nil
+			for i = #RR.entries, 1, -1 do
+				if RR.entries[i].leaderKey == key then
+					tremove(RR.entries, i)
+					break
+				end
+			end
+			df:Hide()
+			RR:UpdateGrid()
+		end
+	end)
+
+	self.detailFrame = df
+end
+
+function RR:ShowDetailWindow(entry)
+	if not entry then return end
+	if not self.detailFrame then self:CreateDetailWindow() end
+	local df = self.detailFrame
+	df.entry = entry
+
+	local col = FILTER_COLORS[entry.cat] or { 0.9, 0.9, 0.9 }
+	local hex = format("%02x%02x%02x", floor(col[1] * 255), floor(col[2] * 255), floor(col[3] * 255))
+	df.title:SetText(format("|cff%s%s|r  |cff8899aa—|r  |cffffffff%s|r", hex, entry.raid, entry.leader))
+
+	local ageStr = FormatAge(GetTime() - entry.time)
+	local chan = (entry.channel and entry.channel ~= "") and entry.channel or "Chat"
+	df.meta:SetText(format("|cffffd040GS Req:|r %s   |cff556677•|r   |cff88ddffSlots:|r %s   |cff556677•|r   |cffaaaaaa%s (%s ago)|r", entry.gs, entry.slots, chan, ageStr))
+	df.rolesFS:SetText(entry.shortMsg or "")
+	df.fullMsg:SetText(entry.msg or "")
+
+	df:ClearAllPoints()
+	if self.frame and self.frame:IsShown() then
+		df:SetPoint("CENTER", self.frame, "CENTER", 0, 15)
+	else
+		df:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+	end
+	df:Show()
+end
+
 function RR:Toggle()
 	if not self.frame then self:CreateUI() end
 	if self.frame:IsShown() then
 		self.frame:Hide()
+		if self.detailFrame then self.detailFrame:Hide() end
 	else
 		self:RefreshWhisperBox()
 		self.frame:Show()
