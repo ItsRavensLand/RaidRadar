@@ -1,0 +1,9 @@
+## Interface: 30300
+## Title: RaidRadar
+## Notes: Live /global LFM raid & dungeon grid finder with 1-click auto-GS/spec whisper (WotLK 3.3.5a).
+## Author: Council of Nerds (ItsRavensLand)
+## Version: 1.0.0
+## OptionalDeps: ElvUI, GearScoreLite
+## SavedVariables: RaidRadarDB
+
+RaidRadar.lua
