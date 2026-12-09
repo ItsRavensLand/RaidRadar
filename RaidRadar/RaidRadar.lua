@@ -521,11 +521,21 @@ function RR:CreateUI()
 	local title = header:CreateFontString(nil, "OVERLAY")
 	title:SetFont(FONT, 13, "OUTLINE")
 	title:SetPoint("LEFT", header, "LEFT", 10, 0)
-	title:SetText("|cff00e5ffRaidRadar|r |cff8899aa— Live /global LFM Finder|r")
+	title:SetText("|cff00e5ffRaidRadar|r")
+
+	local tabFind = CreateMiniButton(header, 78, 20, "Find Raid")
+	tabFind:SetPoint("LEFT", title, "RIGHT", 14, 0)
+	tabFind:SetScript("OnClick", function() RR:SetActiveTab("FIND") end)
+	self.tabFind = tabFind
+
+	local tabLead = CreateMiniButton(header, 108, 20, "Lead / Post LFM")
+	tabLead:SetPoint("LEFT", tabFind, "RIGHT", 4, 0)
+	tabLead:SetScript("OnClick", function() RR:SetActiveTab("LEAD") end)
+	self.tabLead = tabLead
 
 	local countText = header:CreateFontString(nil, "OVERLAY")
 	countText:SetFont(FONT, 10, "OUTLINE")
-	countText:SetPoint("LEFT", title, "RIGHT", 12, 0)
+	countText:SetPoint("LEFT", tabLead, "RIGHT", 12, 0)
 	countText:SetTextColor(0.65, 0.85, 0.70)
 	self.countText = countText
 
@@ -542,6 +552,7 @@ function RR:CreateUI()
 		RR.scrollOffset = 0
 		RR:UpdateGrid()
 	end)
+	self.clearBtn = clearBtn
 
 	local pauseBtn = CreateMiniButton(header, 52, 20, "Pause")
 	pauseBtn:SetPoint("RIGHT", clearBtn, "LEFT", -4, 0)
@@ -559,14 +570,19 @@ function RR:CreateUI()
 	end)
 	self.pauseBtn = pauseBtn
 
+	-- Container for Tab 1: Find Raid
+	local fp = CreateFrame("Frame", nil, f)
+	fp:SetAllPoints(f)
+	self.finderPanel = fp
+
 	-- Filter Pills Row
 	self.filterButtons = {}
 	local fx = 10
 	local fy = -35
 	for _, fDef in ipairs(FILTERS) do
 		local bw = max(44, (#fDef.label * 7) + 14)
-		local b = CreateMiniButton(f, bw, 20, fDef.label)
-		b:SetPoint("TOPLEFT", f, "TOPLEFT", fx, fy)
+		local b = CreateMiniButton(fp, bw, 20, fDef.label)
+		b:SetPoint("TOPLEFT", fp, "TOPLEFT", fx, fy)
 		b.filterKey = fDef.key
 		b:SetScript("OnClick", function()
 			RR.activeFilter = fDef.key
@@ -579,9 +595,9 @@ function RR:CreateUI()
 	end
 
 	-- Search Box on the right of filter bar
-	local searchBox = CreateFrame("EditBox", nil, f)
+	local searchBox = CreateFrame("EditBox", nil, fp)
 	searchBox:SetSize(165, 20)
-	searchBox:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, fy)
+	searchBox:SetPoint("TOPRIGHT", fp, "TOPRIGHT", -10, fy)
 	searchBox:SetFont(FONT, 10, "")
 	searchBox:SetAutoFocus(false)
 	searchBox:SetTextInsets(6, 6, 0, 0)
@@ -605,9 +621,9 @@ function RR:CreateUI()
 	self.searchBox = searchBox
 
 	-- Column Header Bar
-	local colBar = CreateFrame("Frame", nil, f)
+	local colBar = CreateFrame("Frame", nil, fp)
 	colBar:SetSize(W - 20, 20)
-	colBar:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -61)
+	colBar:SetPoint("TOPLEFT", fp, "TOPLEFT", 10, -61)
 	ApplyBox(colBar, 1)
 	colBar:SetBackdropColor(0.10, 0.12, 0.17, 1)
 
@@ -629,7 +645,7 @@ function RR:CreateUI()
 	end
 
 	-- Grid Container (MouseWheel scrollable)
-	local gridBox = CreateFrame("Frame", nil, f)
+	local gridBox = CreateFrame("Frame", nil, fp)
 	gridBox:SetSize(W - 20, VISIBLE_ROWS * ROW_HEIGHT + 4)
 	gridBox:SetPoint("TOPLEFT", colBar, "BOTTOMLEFT", 0, -2)
 	ApplyBox(gridBox, 0.9)
@@ -752,9 +768,9 @@ function RR:CreateUI()
 	end
 
 	-- Bottom Auto-Whisper Profile Panel
-	local footer = CreateFrame("Frame", nil, f)
+	local footer = CreateFrame("Frame", nil, fp)
 	footer:SetSize(W - 20, 82)
-	footer:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 10, 10)
+	footer:SetPoint("BOTTOMLEFT", fp, "BOTTOMLEFT", 10, 10)
 	ApplyBox(footer, 0.95)
 	footer:SetBackdropColor(0.07, 0.08, 0.11, 0.98)
 
@@ -843,9 +859,440 @@ function RR:CreateUI()
 	mini.label = miniFS
 	self.toggleBtn = mini
 
+	self:CreateLeaderPanel(f, W, H)
 	self:UpdateFilterStyles()
 	self:UpdateRoleStyles()
 	self:RefreshWhisperBox()
+	self:SetActiveTab("FIND")
+end
+
+-- Tab 2: Raid Leader LFM Builder ------------------------------------
+
+local LEADER_RAIDS = {
+	{ label = "ICC 25N",  maxSize = 25 },
+	{ label = "ICC 25HC", maxSize = 25 },
+	{ label = "ICC 10N",  maxSize = 10 },
+	{ label = "ICC 10HC", maxSize = 10 },
+	{ label = "RS 25N",   maxSize = 25 },
+	{ label = "ToC 25",   maxSize = 25 },
+	{ label = "ToC 10",   maxSize = 10 },
+	{ label = "VoA 25",   maxSize = 25 },
+	{ label = "VoA 10",   maxSize = 10 },
+	{ label = "Weekly",   maxSize = 25 },
+	{ label = "FoS/PoS",  maxSize = 5  },
+	{ label = "RDF HC",   maxSize = 5  },
+}
+
+local LEADER_GS = { "Any", "5.0k+", "5.2k+", "5.5k+", "5.8k+", "6.0k+", "6.2k+" }
+local LEADER_CHANS = { "Global", "Trade", "Yell", "Say", "Guild" }
+
+RR.leadCfg = {
+	raid = "ICC 25N",
+	maxSize = 25,
+	gs = "5.5k+",
+	includeSize = true,
+	tank = 1,
+	heal = 2,
+	mdps = 0,
+	rdps = 2,
+	dps = 0,
+	notes = "",
+	channel = "Global",
+}
+
+function RR:GetCurrentGroupCount()
+	local nRaid = GetNumRaidMembers and GetNumRaidMembers() or 0
+	if nRaid > 0 then return nRaid end
+	local nParty = GetNumPartyMembers and GetNumPartyMembers() or 0
+	if nParty > 0 then return nParty + 1 end
+	return 1
+end
+
+function RR:BuildLeaderLFMText()
+	local c = self.leadCfg
+	local parts = {}
+	local totalNeed = (c.tank or 0) + (c.heal or 0) + (c.mdps or 0) + (c.rdps or 0) + (c.dps or 0)
+	local headerWord = (totalNeed > 0 and totalNeed <= 5) and ("LF" .. totalNeed .. "M") or "LFM"
+
+	parts[#parts + 1] = headerWord .. " " .. c.raid
+	if c.gs and c.gs ~= "Any" then
+		parts[#parts + 1] = c.gs .. " GS"
+	end
+
+	local roles = {}
+	if (c.tank or 0) > 0 then roles[#roles + 1] = c.tank .. " Tank" end
+	if (c.heal or 0) > 0 then roles[#roles + 1] = c.heal .. " Heal" end
+	if (c.mdps or 0) > 0 then roles[#roles + 1] = c.mdps .. " MDPS" end
+	if (c.rdps or 0) > 0 then roles[#roles + 1] = c.rdps .. " RDPS" end
+	if (c.dps or 0) > 0 then roles[#roles + 1] = c.dps .. " DPS" end
+	if #roles > 0 then
+		parts[#parts + 1] = "Need: " .. table.concat(roles, ", ")
+	end
+
+	if c.includeSize and c.maxSize then
+		local cur = self:GetCurrentGroupCount()
+		if cur > c.maxSize then cur = c.maxSize end
+		parts[#parts + 1] = format("%d/%d", cur, c.maxSize)
+	end
+
+	local note = gsub(gsub(c.notes or "", "^%s+", ""), "%s+$", "")
+	if note ~= "" then
+		parts[#parts + 1] = note
+	end
+
+	return table.concat(parts, " | ") .. " - Wisp spec & GS!"
+end
+
+function RR:RefreshLeaderPreview()
+	if not self.leadPreviewBox then return end
+	if not self.leadCustomEdited then
+		self.leadPreviewBox:SetText(self:BuildLeaderLFMText())
+	end
+end
+
+function RR:PostLeaderMessage()
+	local text = (self.leadPreviewBox and self.leadPreviewBox:GetText()) or self:BuildLeaderLFMText()
+	text = gsub(gsub(text, "^%s+", ""), "%s+$", "")
+	if text == "" then return end
+
+	local ch = self.leadCfg.channel or "Global"
+	if ch == "Global" then
+		local id = GetChannelName("global")
+		if not id or id == 0 then id = GetChannelName("Global") end
+		if id and id > 0 then
+			SendChatMessage(text, "CHANNEL", nil, id)
+			PrintMsg("|cff33ff66Posted to /global:|r " .. text)
+		else
+			PrintMsg("|cffff5555You are not in /global! Join with /join global first.|r")
+		end
+	elseif ch == "Trade" then
+		local id = GetChannelName("Trade - City")
+		if not id or id == 0 then id = GetChannelName("Trade") end
+		if id and id > 0 then
+			SendChatMessage(text, "CHANNEL", nil, id)
+			PrintMsg("|cff33ff66Posted to Trade:|r " .. text)
+		else
+			PrintMsg("|cffff5555Trade channel not available here (must be in a capital city).|r")
+		end
+	elseif ch == "Yell" then
+		SendChatMessage(text, "YELL")
+		PrintMsg("|cff33ff66Posted to /yell:|r " .. text)
+	elseif ch == "Say" then
+		SendChatMessage(text, "SAY")
+		PrintMsg("|cff33ff66Posted to /say:|r " .. text)
+	elseif ch == "Guild" then
+		if IsInGuild() then
+			SendChatMessage(text, "GUILD")
+			PrintMsg("|cff33ff66Posted to Guild:|r " .. text)
+		else
+			PrintMsg("|cffff5555You are not in a guild.|r")
+		end
+	end
+end
+
+function RR:CreateLeaderPanel(parent, W, H)
+	local lp = CreateFrame("Frame", nil, parent)
+	lp:SetAllPoints(parent)
+	lp:Hide()
+	self.leaderPanel = lp
+
+	local function AddSectionLabel(text, y)
+		local fs = lp:CreateFontString(nil, "OVERLAY")
+		fs:SetFont(FONT, 10, "OUTLINE")
+		fs:SetPoint("TOPLEFT", lp, "TOPLEFT", 14, y)
+		fs:SetTextColor(0.0, 0.88, 1.0)
+		fs:SetText(text)
+		return fs
+	end
+
+	-- 1. Raid / Dungeon Picker
+	AddSectionLabel("1. Select Raid / Dungeon:", -38)
+	self.leadRaidBtns = {}
+	local rx, ry = 14, -56
+	for idx, rDef in ipairs(LEADER_RAIDS) do
+		local b = CreateMiniButton(lp, 58, 22, rDef.label)
+		b:SetPoint("TOPLEFT", lp, "TOPLEFT", rx, ry)
+		b.raidDef = rDef
+		b:SetScript("OnClick", function()
+			RR.leadCfg.raid = rDef.label
+			RR.leadCfg.maxSize = rDef.maxSize
+			RR.leadCustomEdited = false
+			RR:UpdateLeaderStyles()
+			RR:RefreshLeaderPreview()
+		end)
+		self.leadRaidBtns[#self.leadRaidBtns + 1] = b
+		rx = rx + 61
+	end
+
+	-- 2. GS Requirement + Group Size Toggle
+	AddSectionLabel("2. GearScore Requirement & Group Count:", -90)
+	self.leadGsBtns = {}
+	local gx = 14
+	for _, gVal in ipairs(LEADER_GS) do
+		local b = CreateMiniButton(lp, 54, 22, gVal)
+		b:SetPoint("TOPLEFT", lp, "TOPLEFT", gx, -108)
+		b.gsVal = gVal
+		b:SetScript("OnClick", function()
+			RR.leadCfg.gs = gVal
+			RR.leadCustomEdited = false
+			RR:UpdateLeaderStyles()
+			RR:RefreshLeaderPreview()
+		end)
+		self.leadGsBtns[#self.leadGsBtns + 1] = b
+		gx = gx + 58
+	end
+
+	local sizeBtn = CreateMiniButton(lp, 165, 22, "Auto Group Size: ON")
+	sizeBtn:SetPoint("TOPRIGHT", lp, "TOPRIGHT", -14, -108)
+	sizeBtn:SetScript("OnClick", function(btn)
+		RR.leadCfg.includeSize = not RR.leadCfg.includeSize
+		btn.label:SetText(RR.leadCfg.includeSize and "Auto Group Size: ON" or "Auto Group Size: OFF")
+		RR.leadCustomEdited = false
+		RR:UpdateLeaderStyles()
+		RR:RefreshLeaderPreview()
+	end)
+	self.leadSizeBtn = sizeBtn
+
+	-- 3. Role Slot Counters
+	AddSectionLabel("3. Slots Needed (click - / +):", -142)
+	local slotDefs = {
+		{ key = "tank", label = "Tank",    color = { 0.30, 0.70, 1.00 }, maxVal = 4  },
+		{ key = "heal", label = "Healer",  color = { 0.25, 1.00, 0.45 }, maxVal = 8  },
+		{ key = "mdps", label = "MDPS",    color = { 1.00, 0.55, 0.20 }, maxVal = 18 },
+		{ key = "rdps", label = "RDPS",    color = { 1.00, 0.85, 0.25 }, maxVal = 18 },
+		{ key = "dps",  label = "Any DPS", color = { 1.00, 0.35, 0.35 }, maxVal = 20 },
+	}
+	self.leadSlotLabels = {}
+	local sx = 14
+	for _, sd in ipairs(slotDefs) do
+		local box = CreateFrame("Frame", nil, lp)
+		box:SetSize(142, 46)
+		box:SetPoint("TOPLEFT", lp, "TOPLEFT", sx, -160)
+		ApplyBox(box, 0.95)
+		box:SetBackdropColor(0.08, 0.10, 0.14, 1)
+
+		local lbl = box:CreateFontString(nil, "OVERLAY")
+		lbl:SetFont(FONT, 10, "OUTLINE")
+		lbl:SetPoint("TOP", box, "TOP", 0, -5)
+		lbl:SetText(sd.label)
+		lbl:SetTextColor(sd.color[1], sd.color[2], sd.color[3])
+
+		local minus = CreateMiniButton(box, 26, 20, "-")
+		minus:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 8, 5)
+
+		local valFS = box:CreateFontString(nil, "OVERLAY")
+		valFS:SetFont(FONT, 13, "OUTLINE")
+		valFS:SetPoint("BOTTOM", box, "BOTTOM", 0, 8)
+		valFS:SetText(tostring(RR.leadCfg[sd.key] or 0))
+		self.leadSlotLabels[sd.key] = valFS
+
+		local plus = CreateMiniButton(box, 26, 20, "+")
+		plus:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -8, 5)
+
+		minus:SetScript("OnClick", function()
+			RR.leadCfg[sd.key] = max(0, (RR.leadCfg[sd.key] or 0) - 1)
+			valFS:SetText(tostring(RR.leadCfg[sd.key]))
+			RR.leadCustomEdited = false
+			RR:RefreshLeaderPreview()
+		end)
+		plus:SetScript("OnClick", function()
+			RR.leadCfg[sd.key] = min(sd.maxVal, (RR.leadCfg[sd.key] or 0) + 1)
+			valFS:SetText(tostring(RR.leadCfg[sd.key]))
+			RR.leadCustomEdited = false
+			RR:RefreshLeaderPreview()
+		end)
+
+		sx = sx + 150
+	end
+
+	-- 4. Extra Notes / Reserved Box
+	AddSectionLabel("4. Extra Notes / Reserved Items (optional):", -218)
+	local notesBox = CreateFrame("EditBox", nil, lp)
+	notesBox:SetSize(W - 28, 24)
+	notesBox:SetPoint("TOPLEFT", lp, "TOPLEFT", 14, -236)
+	notesBox:SetFont(FONT, 11, "")
+	notesBox:SetAutoFocus(false)
+	notesBox:SetTextInsets(8, 8, 0, 0)
+	ApplyBox(notesBox, 1)
+	notesBox:SetBackdropColor(0.03, 0.04, 0.06, 1)
+	notesBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+	notesBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+	notesBox:SetScript("OnTextChanged", function(self)
+		RR.leadCfg.notes = self:GetText() or ""
+		RR.leadCustomEdited = false
+		RR:RefreshLeaderPreview()
+	end)
+	local notesPH = notesBox:CreateFontString(nil, "OVERLAY")
+	notesPH:SetFont(FONT, 10, "")
+	notesPH:SetPoint("LEFT", notesBox, "LEFT", 8, 0)
+	notesPH:SetText("Example: DBW+SFS res, 6 bosses, link achv, Discord req...")
+	notesPH:SetTextColor(0.42, 0.46, 0.54)
+	notesBox:HookScript("OnTextChanged", function(self)
+		if (self:GetText() or "") == "" then notesPH:Show() else notesPH:Hide() end
+	end)
+	self.leadNotesBox = notesBox
+
+	-- 5. Generated LFM Message Preview & Copy Box
+	AddSectionLabel("5. Generated LFM Message (editable • click Copy Text then Ctrl+C):", -272)
+	local prevBox = CreateFrame("EditBox", nil, lp)
+	prevBox:SetSize(W - 28, 30)
+	prevBox:SetPoint("TOPLEFT", lp, "TOPLEFT", 14, -290)
+	prevBox:SetFont(FONT, 11, "")
+	prevBox:SetAutoFocus(false)
+	prevBox:SetTextInsets(8, 8, 0, 0)
+	ApplyBox(prevBox, 1)
+	prevBox:SetBackdropColor(0.03, 0.05, 0.08, 1)
+	prevBox:SetBackdropBorderColor(0.0, 0.78, 0.95, 0.9)
+	prevBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+	prevBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+	prevBox:SetScript("OnTextChanged", function(_, isUser)
+		if isUser then RR.leadCustomEdited = true end
+	end)
+	self.leadPreviewBox = prevBox
+
+	-- 6. Channel Picker + Post / Copy / Reset Buttons
+	AddSectionLabel("6. Target Channel:", -334)
+	self.leadChanBtns = {}
+	local cx = 14
+	for _, chName in ipairs(LEADER_CHANS) do
+		local cb = CreateMiniButton(lp, 62, 24, chName)
+		cb:SetPoint("TOPLEFT", lp, "TOPLEFT", cx, -352)
+		cb.chanVal = chName
+		cb:SetScript("OnClick", function()
+			RR.leadCfg.channel = chName
+			RR:UpdateLeaderStyles()
+		end)
+		self.leadChanBtns[#self.leadChanBtns + 1] = cb
+		cx = cx + 66
+	end
+
+	local postBtn = CreateMiniButton(lp, 130, 28, "Post to Chat")
+	postBtn:SetPoint("BOTTOMRIGHT", lp, "BOTTOMRIGHT", -14, 18)
+	postBtn.label:SetFont(FONT, 11, "OUTLINE")
+	postBtn.label:SetTextColor(0.30, 1.0, 0.45)
+	postBtn:SetBackdropBorderColor(0.20, 0.85, 0.35, 1)
+	postBtn:SetScript("OnClick", function()
+		RR:PostLeaderMessage()
+	end)
+
+	local copyBtn = CreateMiniButton(lp, 118, 28, "Copy Text")
+	copyBtn:SetPoint("RIGHT", postBtn, "LEFT", -8, 0)
+	copyBtn.label:SetFont(FONT, 11, "OUTLINE")
+	copyBtn.label:SetTextColor(0.0, 0.92, 1.0)
+	copyBtn:SetBackdropBorderColor(0.0, 0.78, 0.95, 1)
+	copyBtn:SetScript("OnClick", function()
+		if RR.leadPreviewBox then
+			RR.leadPreviewBox:SetFocus()
+			RR.leadPreviewBox:HighlightText()
+			PrintMsg("Message highlighted — press |cffffff00Ctrl+C|r to copy!")
+		end
+	end)
+
+	local resetBtn = CreateMiniButton(lp, 76, 28, "Reset")
+	resetBtn:SetPoint("RIGHT", copyBtn, "LEFT", -8, 0)
+	resetBtn:SetScript("OnClick", function()
+		RR.leadCfg.tank = 0
+		RR.leadCfg.heal = 0
+		RR.leadCfg.mdps = 0
+		RR.leadCfg.rdps = 0
+		RR.leadCfg.dps = 0
+		RR.leadCfg.notes = ""
+		RR.leadCustomEdited = false
+		for k, fs in pairs(RR.leadSlotLabels) do fs:SetText("0") end
+		if RR.leadNotesBox then RR.leadNotesBox:SetText("") end
+		RR:RefreshLeaderPreview()
+	end)
+
+	self:UpdateLeaderStyles()
+	self:RefreshLeaderPreview()
+end
+
+function RR:UpdateLeaderStyles()
+	if self.leadRaidBtns then
+		for _, b in ipairs(self.leadRaidBtns) do
+			local active = (b.raidDef.label == self.leadCfg.raid)
+			b.activeHighlight = active
+			if active then
+				b:SetBackdropBorderColor(0.0, 0.90, 1.0, 1)
+				b:SetBackdropColor(0.08, 0.28, 0.34, 1)
+			else
+				b:SetBackdropBorderColor(0.22, 0.26, 0.32, 1)
+				b:SetBackdropColor(0.12, 0.14, 0.18, 0.95)
+			end
+		end
+	end
+	if self.leadGsBtns then
+		for _, b in ipairs(self.leadGsBtns) do
+			local active = (b.gsVal == self.leadCfg.gs)
+			b.activeHighlight = active
+			if active then
+				b:SetBackdropBorderColor(1.0, 0.85, 0.25, 1)
+				b:SetBackdropColor(0.28, 0.22, 0.06, 1)
+			else
+				b:SetBackdropBorderColor(0.22, 0.26, 0.32, 1)
+				b:SetBackdropColor(0.12, 0.14, 0.18, 0.95)
+			end
+		end
+	end
+	if self.leadSizeBtn then
+		local active = self.leadCfg.includeSize
+		self.leadSizeBtn.activeHighlight = active
+		if active then
+			self.leadSizeBtn:SetBackdropBorderColor(0.25, 0.85, 0.40, 1)
+			self.leadSizeBtn:SetBackdropColor(0.08, 0.24, 0.12, 1)
+		else
+			self.leadSizeBtn:SetBackdropBorderColor(0.22, 0.26, 0.32, 1)
+			self.leadSizeBtn:SetBackdropColor(0.12, 0.14, 0.18, 0.95)
+		end
+	end
+	if self.leadChanBtns then
+		for _, b in ipairs(self.leadChanBtns) do
+			local active = (b.chanVal == self.leadCfg.channel)
+			b.activeHighlight = active
+			if active then
+				b:SetBackdropBorderColor(0.0, 0.90, 1.0, 1)
+				b:SetBackdropColor(0.08, 0.28, 0.34, 1)
+			else
+				b:SetBackdropBorderColor(0.22, 0.26, 0.32, 1)
+				b:SetBackdropColor(0.12, 0.14, 0.18, 0.95)
+			end
+		end
+	end
+end
+
+function RR:SetActiveTab(tab)
+	self.activeTab = tab
+	local isFind = (tab == "FIND")
+	if self.finderPanel then
+		if isFind then self.finderPanel:Show() else self.finderPanel:Hide() end
+	end
+	if self.leaderPanel then
+		if isFind then self.leaderPanel:Hide() else self.leaderPanel:Show(); self:RefreshLeaderPreview() end
+	end
+	if self.clearBtn then if isFind then self.clearBtn:Show() else self.clearBtn:Hide() end end
+	if self.pauseBtn then if isFind then self.pauseBtn:Show() else self.pauseBtn:Hide() end end
+	if self.countText then if isFind then self.countText:Show() else self.countText:Hide() end end
+
+	if self.tabFind then
+		self.tabFind.activeHighlight = isFind
+		if isFind then
+			self.tabFind:SetBackdropBorderColor(0.0, 0.90, 1.0, 1)
+			self.tabFind:SetBackdropColor(0.08, 0.28, 0.34, 1)
+		else
+			self.tabFind:SetBackdropBorderColor(0.22, 0.26, 0.32, 1)
+			self.tabFind:SetBackdropColor(0.12, 0.14, 0.18, 0.95)
+		end
+	end
+	if self.tabLead then
+		self.tabLead.activeHighlight = not isFind
+		if not isFind then
+			self.tabLead:SetBackdropBorderColor(0.25, 1.0, 0.45, 1)
+			self.tabLead:SetBackdropColor(0.08, 0.26, 0.14, 1)
+		else
+			self.tabLead:SetBackdropBorderColor(0.22, 0.26, 0.32, 1)
+			self.tabLead:SetBackdropColor(0.12, 0.14, 0.18, 0.95)
+		end
+	end
 end
 
 function RR:UpdateFilterStyles()
