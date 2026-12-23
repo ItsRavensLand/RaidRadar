@@ -12,6 +12,7 @@ local format, lower, find, match, gsub = string.format, string.lower, string.fin
 local tinsert, tremove, tsort = table.insert, table.remove, table.sort
 
 local ENTRY_EXPIRE_SEC = 240 -- 4 minutes
+local WHISPER_REMEMBER_SEC = 900 -- 15 minutes
 local MAX_ENTRIES = 80
 local VISIBLE_ROWS = 11
 local ROW_HEIGHT = 24
@@ -70,8 +71,22 @@ RR.searchText = ""
 RR.paused = false
 RR.scrollOffset = 0
 RR.roleOverride = nil -- nil (auto), "DPS", "Tank", "Heal"
+RR.pendingGridRefresh = false
+RR._updatingScrollBar = false
 
 -- Helpers -----------------------------------------------------------
+
+local function IsCursorOverFrame(frame)
+	if not frame or not frame:IsVisible() then return false end
+	local left, right, top, bottom = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
+	if not left then return false end
+	local scale = frame:GetEffectiveScale()
+	if not scale or scale == 0 then return false end
+	local cx, cy = GetCursorPosition()
+	cx = cx / scale
+	cy = cy / scale
+	return cx >= left and cx <= right and cy >= bottom and cy <= top
+end
 
 local function PrintMsg(text)
 	DEFAULT_CHAT_FRAME:AddMessage("|cff00e5ff[RaidRadar]|r " .. tostring(text))
@@ -331,6 +346,62 @@ local function MentionsPlayerClass(low)
 	return false
 end
 
+function RR:IsWhispered(leaderKey, now)
+	if not leaderKey then return false end
+	local sentAt = self.whispered[leaderKey]
+	if not sentAt then return false end
+	return ((now or GetTime()) - sentAt) < WHISPER_REMEMBER_SEC
+end
+
+function RR:SortEntries(now)
+	now = now or GetTime()
+	tsort(self.entries, function(a, b)
+		local aw = self:IsWhispered(a.leaderKey, now)
+		local bw = self:IsWhispered(b.leaderKey, now)
+		if aw ~= bw then
+			return not aw
+		end
+		return a.time > b.time
+	end)
+end
+
+function RR:ApplyRowBg(row, hovered, now)
+	local entry = row and row.entry
+	local isWisp = entry and self:IsWhispered(entry.leaderKey, now)
+	if hovered then
+		if isWisp then
+			row.bg:SetVertexColor(0.11, 0.36, 0.16, 0.94)
+		else
+			row.bg:SetVertexColor(0.14, 0.22, 0.30, 0.90)
+		end
+	elseif isWisp then
+		row.bg:SetVertexColor(0.08, 0.30, 0.13, 0.92)
+	elseif entry and entry.classMatch then
+		row.bg:SetVertexColor(0.08, 0.17, 0.14, 0.68)
+	elseif row.even then
+		row.bg:SetVertexColor(0.08, 0.09, 0.12, 0.85)
+	else
+		row.bg:SetVertexColor(0.05, 0.06, 0.08, 0.85)
+	end
+end
+
+function RR:IsGridHoverFrozen()
+	if not self.frame or not self.frame:IsShown() then return false end
+	if self.activeTab ~= "FIND" then return false end
+	return IsCursorOverFrame(self.gridBox)
+end
+
+function RR:AnchorScrollToEntry(anchorEntry)
+	if not anchorEntry or self.scrollOffset <= 0 then return end
+	local filtered = self:GetFilteredEntries()
+	for i = 1, #filtered do
+		if filtered[i] == anchorEntry then
+			self.scrollOffset = max(0, i - 1)
+			return
+		end
+	end
+end
+
 function RR:IngestMessage(sender, rawMsg, channelLabel)
 	if self.paused or not sender or not rawMsg then return end
 	local clean = StripLinks(rawMsg)
@@ -350,13 +421,17 @@ function RR:IngestMessage(sender, rawMsg, channelLabel)
 	local classMatch = MentionsPlayerClass(low)
 	local shortMsg = BuildShortSummary(clean, low)
 
+	-- Remember top visible entry when scrolled down so incoming messages never push viewport away
+	local anchorEntry = (self.scrollOffset > 0 and self.rows and self.rows[1]) and self.rows[1].entry or nil
+
 	-- Deduplicate identical spam macros posted by multiple people
 	local msgKey = string.sub(gsub(low, "%s+", " "), 1, 60)
 	for i = 1, #self.entries do
 		local e = self.entries[i]
 		if e.msgKey == msgKey and e.leaderKey ~= leaderKey then
 			e.time = now
-			tsort(self.entries, function(a, b) return a.time > b.time end)
+			self:SortEntries(now)
+			self:AnchorScrollToEntry(anchorEntry)
 			self:UpdateGrid()
 			return
 		end
@@ -393,8 +468,8 @@ function RR:IngestMessage(sender, rawMsg, channelLabel)
 		tinsert(self.entries, 1, entry)
 	end
 
-	-- Sort newest first
-	tsort(self.entries, function(a, b) return a.time > b.time end)
+	-- Sort newest first, keeping already-whispered leaders pinned at the bottom
+	self:SortEntries(now)
 
 	-- Cap list size
 	while #self.entries > MAX_ENTRIES do
@@ -404,6 +479,7 @@ function RR:IngestMessage(sender, rawMsg, channelLabel)
 		end
 	end
 
+	self:AnchorScrollToEntry(anchorEntry)
 	self:UpdateGrid()
 end
 
@@ -448,7 +524,9 @@ function RR:WhisperLeader(entry)
 		text = self:BuildDefaultWhisper()
 	end
 	SendChatMessage(text, "WHISPER", nil, entry.leader)
-	self.whispered[entry.leaderKey] = GetTime()
+	local now = GetTime()
+	self.whispered[entry.leaderKey] = now
+	self:SortEntries(now)
 	PrintMsg(format("Whispered |cff00ff88%s|r: %s", entry.leader, text))
 	self:UpdateGrid()
 end
@@ -558,7 +636,7 @@ function RR:CreateUI()
 		RR.entries = {}
 		RR.byLeader = {}
 		RR.scrollOffset = 0
-		RR:UpdateGrid()
+		RR:UpdateGrid(true)
 	end)
 	self.clearBtn = clearBtn
 
@@ -574,6 +652,7 @@ function RR:CreateUI()
 		else
 			btn:SetBackdropColor(0.12, 0.14, 0.18, 0.95)
 			btn.label:SetTextColor(0.92, 0.95, 1.0)
+			RR:UpdateGrid(true)
 		end
 	end)
 	self.pauseBtn = pauseBtn
@@ -596,7 +675,7 @@ function RR:CreateUI()
 			RR.activeFilter = fDef.key
 			RR.scrollOffset = 0
 			RR:UpdateFilterStyles()
-			RR:UpdateGrid()
+			RR:UpdateGrid(true)
 		end)
 		self.filterButtons[#self.filterButtons + 1] = b
 		fx = fx + bw + 4
@@ -616,7 +695,7 @@ function RR:CreateUI()
 	searchBox:SetScript("OnTextChanged", function(self)
 		RR.searchText = self:GetText() or ""
 		RR.scrollOffset = 0
-		RR:UpdateGrid()
+		RR:UpdateGrid(true)
 	end)
 	local searchPH = searchBox:CreateFontString(nil, "OVERLAY")
 	searchPH:SetFont(FONT, 10, "")
@@ -672,7 +751,7 @@ function RR:CreateUI()
 		local filtered = RR:GetFilteredEntries()
 		local maxOff = max(0, #filtered - VISIBLE_ROWS)
 		RR.scrollOffset = max(0, min(maxOff, RR.scrollOffset - delta))
-		RR:UpdateGrid()
+		RR:UpdateGrid(true)
 	end
 	gridBox:EnableMouseWheel(true)
 	gridBox:SetScript("OnMouseWheel", HandleGridScroll)
@@ -696,10 +775,11 @@ function RR:CreateUI()
 	sbThumb:SetVertexColor(0.32, 0.36, 0.42, 1)
 	sb:SetThumbTexture(sbThumb)
 	sb:SetScript("OnValueChanged", function(_, val)
+		if RR._updatingScrollBar then return end
 		local newOff = floor(val + 0.5)
 		if newOff ~= RR.scrollOffset then
 			RR.scrollOffset = newOff
-			RR:UpdateGrid()
+			RR:UpdateGrid(true)
 		end
 	end)
 	sb:EnableMouseWheel(true)
@@ -793,6 +873,8 @@ function RR:CreateUI()
 
 		local wBtn = CreateMiniButton(row, 84, 19, "Whisper")
 		wBtn:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+		wBtn:EnableMouseWheel(true)
+		wBtn:SetScript("OnMouseWheel", HandleGridScroll)
 		wBtn:SetScript("OnClick", function()
 			if row.entry then
 				RR:WhisperLeader(row.entry)
@@ -806,25 +888,23 @@ function RR:CreateUI()
 			end
 		end)
 		row:SetScript("OnEnter", function(self)
-			self.bg:SetVertexColor(0.14, 0.22, 0.30, 0.9)
+			RR:ApplyRowBg(self, true)
 			if self.entry then
 				GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
 				GameTooltip:SetText(self.entry.raid .. "  —  " .. self.entry.leader, 0, 0.9, 1)
 				GameTooltip:AddLine(self.entry.msg, 1, 1, 1, true)
 				GameTooltip:AddLine(" ")
 				GameTooltip:AddLine("GS Req: " .. self.entry.gs .. "   |   Slots: " .. self.entry.slots, 1, 0.85, 0.25)
-				GameTooltip:AddLine("Click row for full details  •  Click [Whisper] for 1-click invite", 0.4, 1, 0.5)
+				if RR:IsWhispered(self.entry.leaderKey) then
+					GameTooltip:AddLine("Already whispered (pinned to bottom)", 0.30, 1.0, 0.45)
+				else
+					GameTooltip:AddLine("Click row for full details  •  Click [Whisper] for 1-click invite", 0.4, 1, 0.5)
+				end
 				GameTooltip:Show()
 			end
 		end)
 		row:SetScript("OnLeave", function(self)
-			if self.entry and self.entry.classMatch then
-				self.bg:SetVertexColor(0.08, 0.20, 0.12, 0.75)
-			elseif self.even then
-				self.bg:SetVertexColor(0.08, 0.09, 0.12, 0.85)
-			else
-				self.bg:SetVertexColor(0.05, 0.06, 0.08, 0.85)
-			end
+			RR:ApplyRowBg(self, false)
 			GameTooltip:Hide()
 		end)
 
@@ -1321,13 +1401,45 @@ function RR:UpdateRoleStyles()
 	end
 end
 
-function RR:UpdateGrid()
+function RR:UpdateGrid(force)
 	if self.toggleBtn then
 		local n = #self.entries
 		self.toggleBtn.label:SetText(n > 0 and format("|cffd4d8dfRR|r |cff88aa94(%d)|r", n) or "|cffd4d8dfRaidRadar|r")
 	end
 
 	if not self.frame or not self.frame:IsShown() then return end
+
+	local now = GetTime()
+
+	-- Auto-freeze row positions while hovering over the grid so entries never jump under the cursor
+	if not force and self:IsGridHoverFrozen() then
+		self.pendingGridRefresh = true
+		local filtered = self:GetFilteredEntries()
+		if self.countText then
+			self.countText:SetText(format("(%d groups • |cffffc857Hold|r)", #filtered))
+		end
+		-- Lightweight in-place refresh of age, whispered green tint, and Whisper button state only (no row shifts)
+		for i = 1, VISIBLE_ROWS do
+			local row = self.rows[i]
+			local entry = row and row.entry
+			if entry and row:IsShown() then
+				row.ageFS:SetText(FormatAge(now - entry.time))
+				self:ApplyRowBg(row, IsCursorOverFrame(row), now)
+				if self:IsWhispered(entry.leaderKey, now) then
+					row.wBtn.label:SetText("Sent")
+					row.wBtn.label:SetTextColor(0.30, 1.0, 0.45)
+					row.wBtn:SetBackdropBorderColor(0.25, 0.85, 0.35, 1)
+				else
+					row.wBtn.label:SetText("Whisper")
+					row.wBtn.label:SetTextColor(0.92, 0.95, 1.0)
+					row.wBtn:SetBackdropBorderColor(0.22, 0.26, 0.32, 1)
+				end
+			end
+		end
+		return
+	end
+
+	self.pendingGridRefresh = false
 
 	local filtered = self:GetFilteredEntries()
 	local total = #filtered
@@ -1339,8 +1451,10 @@ function RR:UpdateGrid()
 	if self.scrollOffset > maxOff then self.scrollOffset = maxOff end
 
 	if self.scrollBar then
+		self._updatingScrollBar = true
 		self.scrollBar:SetMinMaxValues(0, maxOff)
 		self.scrollBar:SetValue(self.scrollOffset)
+		self._updatingScrollBar = false
 		if maxOff > 0 then
 			self.scrollBar:Show()
 		else
@@ -1354,7 +1468,6 @@ function RR:UpdateGrid()
 		self.emptyText:Hide()
 	end
 
-	local now = GetTime()
 	for i = 1, VISIBLE_ROWS do
 		local row = self.rows[i]
 		local entry = filtered[i + self.scrollOffset]
@@ -1382,16 +1495,9 @@ function RR:UpdateGrid()
 
 			row.ageFS:SetText(FormatAge(now - entry.time))
 
-			if entry.classMatch then
-				row.bg:SetVertexColor(0.08, 0.20, 0.12, 0.75)
-			elseif row.even then
-				row.bg:SetVertexColor(0.08, 0.09, 0.12, 0.85)
-			else
-				row.bg:SetVertexColor(0.05, 0.06, 0.08, 0.85)
-			end
+			self:ApplyRowBg(row, IsCursorOverFrame(row), now)
 
-			local sentAt = self.whispered[entry.leaderKey]
-			if sentAt and (now - sentAt) < 180 then
+			if self:IsWhispered(entry.leaderKey, now) then
 				row.wBtn.label:SetText("Sent")
 				row.wBtn.label:SetTextColor(0.30, 1.0, 0.45)
 				row.wBtn:SetBackdropBorderColor(0.25, 0.85, 0.35, 1)
@@ -1514,7 +1620,7 @@ function RR:CreateDetailWindow()
 				end
 			end
 			df:Hide()
-			RR:UpdateGrid()
+			RR:UpdateGrid(true)
 		end
 	end)
 
@@ -1554,7 +1660,7 @@ function RR:Toggle()
 	else
 		self:RefreshWhisperBox()
 		self.frame:Show()
-		self:UpdateGrid()
+		self:UpdateGrid(true)
 	end
 end
 
@@ -1581,6 +1687,7 @@ driver:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED")
 driver:RegisterEvent("CHAT_MSG_CHANNEL")
 driver:RegisterEvent("CHAT_MSG_YELL")
 driver:RegisterEvent("CHAT_MSG_SAY")
+driver:RegisterEvent("CHAT_MSG_WHISPER_INFORM")
 
 driver:SetScript("OnEvent", function(_, event, arg1, arg2, _, _, _, _, _, _, arg9)
 	if event == "PLAYER_LOGIN" then
@@ -1599,15 +1706,41 @@ driver:SetScript("OnEvent", function(_, event, arg1, arg2, _, _, _, _, _, _, arg
 		RR:RefreshWhisperBox()
 	elseif event == "CHAT_MSG_CHANNEL" or event == "CHAT_MSG_YELL" or event == "CHAT_MSG_SAY" then
 		RR:IngestMessage(arg2, arg1, arg9 or event)
+	elseif event == "CHAT_MSG_WHISPER_INFORM" then
+		if arg2 then
+			local target = match(arg2, "^([^%-]+)") or arg2
+			local key = lower(target)
+			if RR.byLeader[key] then
+				local now = GetTime()
+				RR.whispered[key] = now
+				RR:SortEntries(now)
+				RR:UpdateGrid()
+			end
+		end
 	end
 end)
 
 local ageAccum = 0
+local hoverAccum = 0
 driver:SetScript("OnUpdate", function(_, elapsed)
+	if RR.pendingGridRefresh then
+		hoverAccum = hoverAccum + elapsed
+		if hoverAccum >= 0.15 then
+			hoverAccum = 0
+			if not RR:IsGridHoverFrozen() then
+				RR:UpdateGrid(true)
+			end
+		end
+	else
+		hoverAccum = 0
+	end
+
 	ageAccum = ageAccum + elapsed
 	if ageAccum < 1.0 then return end
 	ageAccum = 0
-	RR:PruneExpired()
+	if not RR.paused and not RR:IsGridHoverFrozen() then
+		RR:PruneExpired()
+	end
 	if RR.frame and RR.frame:IsShown() then
 		RR:UpdateGrid()
 	end
