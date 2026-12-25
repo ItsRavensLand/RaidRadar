@@ -169,7 +169,7 @@ function RR:GetPlayerSpecString()
 	local roleStr = self.roleOverride and (" " .. self.roleOverride) or ""
 	local specPart = (bestName ~= "") and (bestName .. " " .. classShort) or classShort
 	local treePart = format("%d/%d/%d", t1, t2, t3)
-	local scorePart = (gs > 0) and format(" | %d %s", gs, gsTag) or ""
+	local scorePart = (gs > 0) and format(" - %d %s", gs, gsTag) or ""
 
 	return format("%s%s %s%s", specPart, roleStr, treePart, scorePart)
 end
@@ -523,6 +523,9 @@ function RR:WhisperLeader(entry)
 	if text == "" then
 		text = self:BuildDefaultWhisper()
 	end
+	-- Prevent SendChatMessage() invalid escape errors while preserving valid WoW links (|c, |H, |h, |r)
+	text = gsub(text, "|([^crHhTt|])", "-%1")
+	text = gsub(text, "|$", "")
 	SendChatMessage(text, "WHISPER", nil, entry.leader)
 	local now = GetTime()
 	self.whispered[entry.leaderKey] = now
