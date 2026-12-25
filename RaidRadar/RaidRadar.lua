@@ -1088,7 +1088,7 @@ function RR:BuildLeaderLFMText()
 		parts[#parts + 1] = note
 	end
 
-	return table.concat(parts, " | ") .. " - Wisp spec & GS!"
+	return table.concat(parts, " - ") .. " / Wisp spec & GS!"
 end
 
 function RR:RefreshLeaderPreview()
@@ -1102,6 +1102,9 @@ function RR:PostLeaderMessage()
 	local text = (self.leadPreviewBox and self.leadPreviewBox:GetText()) or self:BuildLeaderLFMText()
 	text = gsub(gsub(text, "^%s+", ""), "%s+$", "")
 	if text == "" then return end
+	-- Prevent SendChatMessage() invalid escape errors while preserving valid WoW links (|c, |H, |h, |r)
+	text = gsub(text, "|([^crHhTt|])", "-%1")
+	text = gsub(text, "|$", "")
 
 	local ch = self.leadCfg.channel or "Global"
 	if ch == "Global" then
