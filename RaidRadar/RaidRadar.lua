@@ -92,6 +92,13 @@ local function PrintMsg(text)
 	DEFAULT_CHAT_FRAME:AddMessage("|cff00e5ff[RaidRadar]|r " .. tostring(text))
 end
 
+local function GetClassRGB()
+	local _, cf = UnitClass("player")
+	local c = cf and RAID_CLASS_COLORS and RAID_CLASS_COLORS[cf]
+	if c then return c.r, c.g, c.b end
+	return 0.22, 0.74, 0.97
+end
+
 local function ApplyBox(frame, bgAlpha)
 	frame:SetBackdrop({
 		bgFile = WHITE_TEX,
@@ -100,8 +107,8 @@ local function ApplyBox(frame, bgAlpha)
 		edgeSize = 1,
 		insets = { left = 0, right = 0, top = 0, bottom = 0 },
 	})
-	frame:SetBackdropColor(0.07, 0.07, 0.08, bgAlpha or 0.96)
-	frame:SetBackdropBorderColor(0.18, 0.19, 0.21, 1)
+	frame:SetBackdropColor(0.047, 0.047, 0.059, bgAlpha or 0.96)
+	frame:SetBackdropBorderColor(0.155, 0.160, 0.195, 1)
 end
 
 local function FormatAge(sec)
@@ -539,13 +546,14 @@ end
 local function SetBtnActive(btn, active)
 	btn.activeHighlight = active
 	if active then
-		btn:SetBackdropBorderColor(0.42, 0.48, 0.56, 1)
-		btn:SetBackdropColor(0.18, 0.21, 0.25, 1)
+		local cr, cg, cb = GetClassRGB()
+		btn:SetBackdropBorderColor(cr * 0.78, cg * 0.78, cb * 0.78, 1)
+		btn:SetBackdropColor(0.105, 0.105, 0.128, 1)
 		btn.label:SetTextColor(0.96, 0.97, 0.99)
 	else
-		btn:SetBackdropBorderColor(0.18, 0.19, 0.22, 1)
-		btn:SetBackdropColor(0.10, 0.11, 0.13, 0.96)
-		btn.label:SetTextColor(0.75, 0.78, 0.82)
+		btn:SetBackdropBorderColor(0.155, 0.160, 0.195, 1)
+		btn:SetBackdropColor(0.075, 0.075, 0.094, 1)
+		btn.label:SetTextColor(0.74, 0.76, 0.80)
 	end
 end
 
@@ -593,24 +601,31 @@ function RR:CreateUI()
 		RaidRadarDB.pos = { point, relPoint, x, y }
 	end)
 	ApplyBox(f, 0.96)
-	f:SetBackdropBorderColor(0.20, 0.22, 0.25, 1)
 	f:Hide()
 	tinsert(UISpecialFrames, "RaidRadarFrame")
 	self.frame = f
 
+	local stripe = f:CreateTexture(nil, "OVERLAY")
+	stripe:SetHeight(2)
+	stripe:SetPoint("TOPLEFT", 1, -1)
+	stripe:SetPoint("TOPRIGHT", -1, -1)
+	stripe:SetTexture(WHITE_TEX)
+	local cr, cg, cb = GetClassRGB()
+	stripe:SetVertexColor(cr, cg, cb, 1)
+
 	-- Header Bar
 	local header = CreateFrame("Frame", nil, f)
 	header:SetHeight(28)
-	header:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
-	header:SetPoint("TOPRIGHT", f, "TOPRIGHT", -1, -1)
+	header:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -3)
+	header:SetPoint("TOPRIGHT", f, "TOPRIGHT", -1, -3)
 	ApplyBox(header, 1)
-	header:SetBackdropColor(0.09, 0.10, 0.12, 1)
-	header:SetBackdropBorderColor(0.16, 0.17, 0.19, 1)
+	header:SetBackdropColor(0.047, 0.047, 0.059, 1)
+	header:SetBackdropBorderColor(0.12, 0.125, 0.155, 1)
 
 	local title = header:CreateFontString(nil, "OVERLAY")
-	title:SetFont(FONT, 12, "")
-	title:SetPoint("LEFT", header, "LEFT", 10, 0)
-	title:SetText("|cffe2e6ecRaidRadar|r")
+	title:SetFont(FONT, 12.5, "")
+	title:SetPoint("LEFT", header, "LEFT", 12, 0)
+	title:SetText("|cfffafafaRaidRadar|r")
 
 	local tabFind = CreateMiniButton(header, 78, 20, "Find Raid")
 	tabFind:SetPoint("LEFT", title, "RIGHT", 14, 0)
