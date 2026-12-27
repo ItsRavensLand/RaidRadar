@@ -1003,6 +1003,7 @@ function RR:CreateUI()
 	mini:SetFrameStrata("MEDIUM")
 	mini:SetMovable(true)
 	mini:EnableMouse(true)
+	mini:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	mini:RegisterForDrag("LeftButton")
 	mini:SetClampedToScreen(true)
 	ApplyBox(mini, 0.94)
@@ -1014,8 +1015,56 @@ function RR:CreateUI()
 		RaidRadarDB = RaidRadarDB or {}
 		RaidRadarDB.btnPos = { p, rp, x, y }
 	end)
-	mini:SetScript("OnClick", function()
-		RR:Toggle()
+	local function ShowMiniTooltip(self)
+		local total = #RR.entries
+		local classHits = 0
+		local now = GetTime()
+		for i = 1, total do
+			if RR.entries[i].classMatch then classHits = classHits + 1 end
+		end
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip:AddLine("RaidRadar", 1, 1, 1)
+		local countTxt = tostring(total)
+		if classHits > 0 then
+			countTxt = countTxt .. format(" |cff4ade80(%d for your class)|r", classHits)
+		end
+		GameTooltip:AddDoubleLine("Live Groups:", countTxt, 0.65, 0.67, 0.72, 0.92, 0.94, 0.98)
+		GameTooltip:AddDoubleLine("Scanner:", RR.paused and "|cfff59e0bPaused|r" or "|cff4ade80Listening|r", 0.65, 0.67, 0.72, 1, 1, 1)
+		GameTooltip:AddDoubleLine("Filter:", RR.activeFilter or "ALL", 0.65, 0.67, 0.72, 0.85, 0.87, 0.92)
+		if total > 0 then
+			GameTooltip:AddLine(" ")
+			local shown = 0
+			for i = 1, total do
+				local e = RR.entries[i]
+				if e and not RR:IsWhispered(e.leaderKey, now) then
+					shown = shown + 1
+					local age = max(0, floor(now - (e.time or now)))
+					local ageTxt = age < 60 and (age .. "s") or (floor(age / 60) .. "m")
+					local leftTxt = (e.raid or "LFM") .. ((e.gs and e.gs ~= "Any") and ("  |cfffacc15" .. e.gs .. "|r") or "")
+					local rC, gC, bC = 0.88, 0.90, 0.94
+					if e.classMatch then rC, gC, bC = 0.35, 0.92, 0.55 end
+					GameTooltip:AddDoubleLine(leftTxt, (e.leader or "") .. " · " .. ageTxt, rC, gC, bC, 0.60, 0.63, 0.70)
+					if shown >= 3 then break end
+				end
+			end
+		end
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddLine("|cff9ca3afLeft-Click:|r Open / Hide RaidRadar", 1, 1, 1)
+		GameTooltip:AddLine("|cff9ca3afRight-Click:|r Pause / Resume Scanner", 1, 1, 1)
+		GameTooltip:Show()
+	end
+	mini:SetScript("OnEnter", ShowMiniTooltip)
+	mini:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	mini:SetScript("OnClick", function(self, btn)
+		if btn == "RightButton" then
+			RR.paused = not RR.paused
+			if RR.pauseBtn and RR.pauseBtn.label then
+				RR.pauseBtn.label:SetText(RR.paused and "Resume" or "Pause")
+			end
+			if GameTooltip:IsOwned(self) then ShowMiniTooltip(self) end
+		else
+			RR:Toggle()
+		end
 	end)
 	local miniFS = mini:CreateFontString(nil, "OVERLAY")
 	miniFS:SetFont(FONT, 10, "")
