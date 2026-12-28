@@ -94,6 +94,9 @@ end
 
 local function GetClassRGB()
 	local _, cf = UnitClass("player")
+	if cf == "PRIEST" then
+		return 0.48, 0.76, 0.98
+	end
 	local c = cf and RAID_CLASS_COLORS and RAID_CLASS_COLORS[cf]
 	if c then return c.r, c.g, c.b end
 	return 0.22, 0.74, 0.97
@@ -547,13 +550,13 @@ local function SetBtnActive(btn, active)
 	btn.activeHighlight = active
 	if active then
 		local cr, cg, cb = GetClassRGB()
-		btn:SetBackdropBorderColor(cr * 0.78, cg * 0.78, cb * 0.78, 1)
-		btn:SetBackdropColor(0.105, 0.105, 0.128, 1)
-		btn.label:SetTextColor(0.96, 0.97, 0.99)
+		btn:SetBackdropBorderColor(cr * 0.72, cg * 0.72, cb * 0.72, 1)
+		btn:SetBackdropColor(cr * 0.16 + 0.055, cg * 0.16 + 0.055, cb * 0.16 + 0.068, 1)
+		btn.label:SetTextColor(0.98, 0.98, 1.0)
 	else
 		btn:SetBackdropBorderColor(0.155, 0.160, 0.195, 1)
 		btn:SetBackdropColor(0.075, 0.075, 0.094, 1)
-		btn.label:SetTextColor(0.74, 0.76, 0.80)
+		btn.label:SetTextColor(0.68, 0.70, 0.76)
 	end
 end
 
@@ -584,7 +587,7 @@ end
 function RR:CreateUI()
 	if self.frame then return end
 
-	local W, H = 770, 445
+	local W, H = 770, 452
 	local f = CreateFrame("Frame", "RaidRadarFrame", UIParent)
 	f:SetSize(W, H)
 	f:SetPoint("CENTER", UIParent, "CENTER", 0, 30)
@@ -615,9 +618,9 @@ function RR:CreateUI()
 	local cr, cg, cb = GetClassRGB()
 	stripe:SetVertexColor(cr, cg, cb, 1)
 
-	-- Header Bar
+	-- Header Bar (clean underline tabs matching ItemSense)
 	local header = CreateFrame("Frame", nil, f)
-	header:SetHeight(28)
+	header:SetHeight(30)
 	header:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -3)
 	header:SetPoint("TOPRIGHT", f, "TOPRIGHT", -1, -3)
 	ApplyBox(header, 1)
@@ -629,25 +632,58 @@ function RR:CreateUI()
 	title:SetPoint("LEFT", header, "LEFT", 12, 0)
 	title:SetText("|cfffafafaRaidRadar|r")
 
-	local tabFind = CreateMiniButton(header, 78, 20, "Find Raid")
+	local function MakeHeaderTab(width, label, onClick)
+		local tb = CreateFrame("Button", nil, header)
+		tb:SetSize(width, 28)
+		local fs = tb:CreateFontString(nil, "OVERLAY")
+		fs:SetFont(FONT, 10.5, "")
+		fs:SetPoint("CENTER", 0, 1)
+		fs:SetText(label)
+		tb.label = fs
+		local ul = tb:CreateTexture(nil, "OVERLAY")
+		ul:SetHeight(2)
+		ul:SetPoint("BOTTOMLEFT", 4, 0)
+		ul:SetPoint("BOTTOMRIGHT", -4, 0)
+		ul:SetTexture(WHITE_TEX)
+		ul:Hide()
+		tb.ul = ul
+		tb:SetScript("OnEnter", function(self)
+			if not self.activeHighlight then self.label:SetTextColor(0.88, 0.90, 0.95) end
+		end)
+		tb:SetScript("OnLeave", function(self)
+			if not self.activeHighlight then self.label:SetTextColor(0.55, 0.58, 0.65) end
+		end)
+		tb:SetScript("OnClick", onClick)
+		return tb
+	end
+
+	local tabFind = MakeHeaderTab(76, "Find Raid", function() RR:SetActiveTab("FIND") end)
 	tabFind:SetPoint("LEFT", title, "RIGHT", 14, 0)
-	tabFind:SetScript("OnClick", function() RR:SetActiveTab("FIND") end)
 	self.tabFind = tabFind
 
-	local tabLead = CreateMiniButton(header, 108, 20, "Lead / Post LFM")
+	local tabLead = MakeHeaderTab(106, "Lead / Post LFM", function() RR:SetActiveTab("LEAD") end)
 	tabLead:SetPoint("LEFT", tabFind, "RIGHT", 4, 0)
-	tabLead:SetScript("OnClick", function() RR:SetActiveTab("LEAD") end)
 	self.tabLead = tabLead
 
 	local countText = header:CreateFontString(nil, "OVERLAY")
-	countText:SetFont(FONT, 10, "OUTLINE")
+	countText:SetFont(FONT, 9.5, "")
 	countText:SetPoint("LEFT", tabLead, "RIGHT", 12, 0)
-	countText:SetTextColor(0.65, 0.85, 0.70)
+	countText:SetTextColor(0.56, 0.72, 0.64)
 	self.countText = countText
 
-	local closeBtn = CreateMiniButton(header, 22, 20, "X")
-	closeBtn:SetPoint("RIGHT", header, "RIGHT", -5, 0)
-	closeBtn.label:SetTextColor(1, 0.4, 0.4)
+	local closeBtn = CreateMiniButton(header, 20, 20, "X")
+	closeBtn:SetPoint("RIGHT", header, "RIGHT", -6, 0)
+	closeBtn.label:SetTextColor(0.76, 0.78, 0.84)
+	closeBtn:SetScript("OnEnter", function(self)
+		self:SetBackdropColor(0.28, 0.12, 0.14, 1)
+		self:SetBackdropBorderColor(0.55, 0.22, 0.24, 1)
+		self.label:SetTextColor(1, 0.85, 0.85)
+	end)
+	closeBtn:SetScript("OnLeave", function(self)
+		self:SetBackdropColor(0.075, 0.075, 0.094, 1)
+		self:SetBackdropBorderColor(0.155, 0.160, 0.195, 1)
+		self.label:SetTextColor(0.76, 0.78, 0.84)
+	end)
 	closeBtn:SetScript("OnClick", function() f:Hide() end)
 
 	local clearBtn = CreateMiniButton(header, 48, 20, "Clear")
@@ -667,11 +703,11 @@ function RR:CreateUI()
 		btn.label:SetText(RR.paused and "Resume" or "Pause")
 		btn.activeHighlight = RR.paused
 		if RR.paused then
-			btn:SetBackdropColor(0.35, 0.18, 0.08, 1)
-			btn.label:SetTextColor(1, 0.75, 0.2)
+			btn:SetBackdropColor(0.26, 0.15, 0.06, 1)
+			btn:SetBackdropBorderColor(0.72, 0.45, 0.15, 1)
+			btn.label:SetTextColor(1, 0.82, 0.32)
 		else
-			btn:SetBackdropColor(0.12, 0.14, 0.18, 0.95)
-			btn.label:SetTextColor(0.92, 0.95, 1.0)
+			SetBtnActive(btn, false)
 			RR:UpdateGrid(true)
 		end
 	end)
@@ -685,7 +721,7 @@ function RR:CreateUI()
 	-- Filter Pills Row
 	self.filterButtons = {}
 	local fx = 10
-	local fy = -35
+	local fy = -38
 	for _, fDef in ipairs(FILTERS) do
 		local bw = max(44, (#fDef.label * 7) + 14)
 		local b = CreateMiniButton(fp, bw, 20, fDef.label)
@@ -730,9 +766,9 @@ function RR:CreateUI()
 	-- Column Header Bar
 	local colBar = CreateFrame("Frame", nil, fp)
 	colBar:SetSize(W - 20, 20)
-	colBar:SetPoint("TOPLEFT", fp, "TOPLEFT", 10, -61)
+	colBar:SetPoint("TOPLEFT", fp, "TOPLEFT", 10, -64)
 	ApplyBox(colBar, 1)
-	colBar:SetBackdropColor(0.10, 0.12, 0.17, 1)
+	colBar:SetBackdropColor(0.08, 0.085, 0.108, 1)
 
 	local COLS = {
 		{ x = 6,   w = 78,  label = "Raid" },
@@ -934,25 +970,62 @@ function RR:CreateUI()
 
 	-- Bottom Auto-Whisper Profile Panel
 	local footer = CreateFrame("Frame", nil, fp)
-	footer:SetSize(W - 20, 82)
+	footer:SetSize(W - 20, 78)
 	footer:SetPoint("BOTTOMLEFT", fp, "BOTTOMLEFT", 10, 10)
 	ApplyBox(footer, 1.0)
-	footer:SetBackdropColor(0.07, 0.08, 0.11, 1.0)
+	footer:SetBackdropColor(0.065, 0.068, 0.088, 1.0)
 
 	local profLabel = footer:CreateFontString(nil, "OVERLAY")
 	profLabel:SetFont(FONT, 10, "")
-	profLabel:SetPoint("TOPLEFT", footer, "TOPLEFT", 8, -8)
-	profLabel:SetText("|cffc8ced8Auto-Whisper|r |cff6e7681(auto-detects Spec, Talents & GearScore — editable)|r")
+	profLabel:SetPoint("TOPLEFT", footer, "TOPLEFT", 10, -8)
+	profLabel:SetText("|cffe4e4e7Auto-Whisper|r  |cff6b7280(editable)|r")
 
-	-- Role quick toggles
+	-- Recessed Segmented Role Selector (crystal-clear active highlight)
+	local roleWrap = CreateFrame("Frame", nil, footer)
+	roleWrap:SetSize(176, 20)
+	roleWrap:SetPoint("TOPRIGHT", footer, "TOPRIGHT", -8, -5)
+	ApplyBox(roleWrap, 1.0)
+	roleWrap:SetBackdropColor(0.035, 0.035, 0.048, 1.0)
+	roleWrap:SetBackdropBorderColor(0.155, 0.160, 0.195, 1)
+
 	local roles = { "Auto", "DPS", "Tank", "Heal" }
 	self.roleButtons = {}
-	local rx = -8
-	for idx = #roles, 1, -1 do
+	for idx = 1, #roles do
 		local rName = roles[idx]
-		local rb = CreateMiniButton(footer, 42, 18, rName)
-		rb:SetPoint("TOPRIGHT", footer, "TOPRIGHT", rx, -6)
+		local rb = CreateFrame("Button", nil, roleWrap)
+		rb:SetSize(42, 16)
+		rb:SetPoint("LEFT", roleWrap, "LEFT", 2 + (idx - 1) * 43, 0)
+		ApplyBox(rb, 1.0)
+		rb:SetBackdropColor(0, 0, 0, 0)
+		rb:SetBackdropBorderColor(0, 0, 0, 0)
+
+		local rFS = rb:CreateFontString(nil, "OVERLAY")
+		rFS:SetFont(FONT, 9.5, "")
+		rFS:SetPoint("CENTER", 0, 0)
+		rFS:SetText(rName)
+		rb.label = rFS
+
+		local rUL = rb:CreateTexture(nil, "OVERLAY")
+		rUL:SetHeight(2)
+		rUL:SetPoint("BOTTOMLEFT", 2, 0)
+		rUL:SetPoint("BOTTOMRIGHT", -2, 0)
+		rUL:SetTexture(WHITE_TEX)
+		rUL:Hide()
+		rb.ul = rUL
+
 		rb.roleVal = (rName == "Auto") and nil or rName
+		rb:SetScript("OnEnter", function(self)
+			if not self.activeHighlight then
+				self:SetBackdropColor(0.12, 0.13, 0.17, 1)
+				self.label:SetTextColor(0.88, 0.90, 0.95)
+			end
+		end)
+		rb:SetScript("OnLeave", function(self)
+			if not self.activeHighlight then
+				self:SetBackdropColor(0, 0, 0, 0)
+				self.label:SetTextColor(0.54, 0.57, 0.64)
+			end
+		end)
 		rb:SetScript("OnClick", function()
 			RR.roleOverride = rb.roleVal
 			RR.customWhisperEdited = false
@@ -960,19 +1033,18 @@ function RR:CreateUI()
 			RR:RefreshWhisperBox()
 		end)
 		self.roleButtons[#self.roleButtons + 1] = rb
-		rx = rx - 46
 	end
 
 	-- Editable Whisper Preview Box
 	local wBox = CreateFrame("EditBox", nil, footer)
-	wBox:SetSize(W - 140, 24)
-	wBox:SetPoint("TOPLEFT", footer, "TOPLEFT", 8, -28)
+	wBox:SetSize(W - 142, 24)
+	wBox:SetPoint("TOPLEFT", footer, "TOPLEFT", 10, -28)
 	wBox:SetFont(FONT, 11, "")
 	wBox:SetAutoFocus(false)
 	wBox:SetTextInsets(8, 8, 0, 0)
 	ApplyBox(wBox, 1)
-	wBox:SetBackdropColor(0.04, 0.04, 0.05, 1)
-	wBox:SetBackdropBorderColor(0.20, 0.22, 0.26, 1)
+	wBox:SetBackdropColor(0.04, 0.04, 0.055, 1)
+	wBox:SetBackdropBorderColor(0.18, 0.20, 0.25, 1)
 	wBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 	wBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
 	wBox:SetScript("OnTextChanged", function(self, isUser)
@@ -992,9 +1064,9 @@ function RR:CreateUI()
 
 	local tipLine = footer:CreateFontString(nil, "OVERLAY")
 	tipLine:SetFont(FONT, 9, "")
-	tipLine:SetPoint("BOTTOMLEFT", footer, "BOTTOMLEFT", 8, 8)
-	tipLine:SetTextColor(0.55, 0.62, 0.70)
-	tipLine:SetText("Green rows = mentions your class  •  Mouse wheel to scroll  •  /rr to toggle  •  /rr test to preview")
+	tipLine:SetPoint("BOTTOMLEFT", footer, "BOTTOMLEFT", 10, 7)
+	tipLine:SetTextColor(0.50, 0.54, 0.62)
+	tipLine:SetText("|cff4ade80Green|r = matches your class   •   Hover row for full message   •   /rr")
 
 	-- Movable Minimap / Toggle Pill
 	local mini = CreateFrame("Button", "RaidRadarToggleBtn", UIParent)
@@ -1455,8 +1527,20 @@ function RR:SetActiveTab(tab)
 	if self.pauseBtn then if isFind then self.pauseBtn:Show() else self.pauseBtn:Hide() end end
 	if self.countText then if isFind then self.countText:Show() else self.countText:Hide() end end
 
-	if self.tabFind then SetBtnActive(self.tabFind, isFind) end
-	if self.tabLead then SetBtnActive(self.tabLead, not isFind) end
+	local cr, cg, cb = GetClassRGB()
+	local function StyleHeaderTab(tb, active)
+		if not tb then return end
+		tb.activeHighlight = active
+		if active then
+			tb.label:SetTextColor(0.98, 0.98, 1.0)
+			if tb.ul then tb.ul:SetVertexColor(cr, cg, cb, 1); tb.ul:Show() end
+		else
+			tb.label:SetTextColor(0.55, 0.58, 0.65)
+			if tb.ul then tb.ul:Hide() end
+		end
+	end
+	StyleHeaderTab(self.tabFind, isFind)
+	StyleHeaderTab(self.tabLead, not isFind)
 end
 
 function RR:UpdateFilterStyles()
@@ -1468,8 +1552,21 @@ end
 
 function RR:UpdateRoleStyles()
 	if not self.roleButtons then return end
+	local cr, cg, cb = GetClassRGB()
 	for _, b in ipairs(self.roleButtons) do
-		SetBtnActive(b, b.roleVal == self.roleOverride)
+		local active = (b.roleVal == self.roleOverride)
+		b.activeHighlight = active
+		if active then
+			b:SetBackdropColor(cr * 0.24 + 0.06, cg * 0.24 + 0.06, cb * 0.24 + 0.08, 1)
+			b:SetBackdropBorderColor(cr * 0.65, cg * 0.65, cb * 0.65, 0.9)
+			b.label:SetTextColor(1, 1, 1)
+			if b.ul then b.ul:SetVertexColor(cr, cg, cb, 1); b.ul:Show() end
+		else
+			b:SetBackdropColor(0, 0, 0, 0)
+			b:SetBackdropBorderColor(0, 0, 0, 0)
+			b.label:SetTextColor(0.54, 0.57, 0.64)
+			if b.ul then b.ul:Hide() end
+		end
 	end
 end
 
