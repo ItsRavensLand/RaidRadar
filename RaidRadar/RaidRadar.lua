@@ -17,8 +17,28 @@ local MAX_ENTRIES = 80
 local VISIBLE_ROWS = 11
 local ROW_HEIGHT = 24
 
-local FONT = "Fonts\\FRIZQT__.TTF"
+local function PickHUDFont()
+	if _G.ElvUI then
+		local E = _G.ElvUI[1]
+		if E and E.media and E.media.normFont then return E.media.normFont end
+	end
+	local probe = UIParent:CreateFontString(nil, "OVERLAY")
+	if probe:SetFont("Interface\\AddOns\\ElvUI\\Media\\Fonts\\PTSansNarrow.ttf", 11, "") then
+		probe:Hide()
+		return "Interface\\AddOns\\ElvUI\\Media\\Fonts\\PTSansNarrow.ttf"
+	end
+	probe:Hide()
+	return "Fonts\\ARIALN.TTF"
+end
+
+local FONT = PickHUDFont()
 local WHITE_TEX = "Interface\\Buttons\\WHITE8X8"
+
+local function SetHUDFont(fs, size)
+	fs:SetFont(FONT, size, "")
+	fs:SetShadowOffset(1, -1)
+	fs:SetShadowColor(0, 0, 0, 0.85)
+end
 
 local CLASS_SHORT = {
 	DEATHKNIGHT = "DK",
@@ -95,11 +115,19 @@ end
 local function GetClassRGB()
 	local _, cf = UnitClass("player")
 	if cf == "PRIEST" then
-		return 0.48, 0.76, 0.98
+		if GetTalentTabInfo then
+			local _, _, p1 = GetTalentTabInfo(1)
+			local _, _, p2 = GetTalentTabInfo(2)
+			local _, _, p3 = GetTalentTabInfo(3)
+			if (p3 or 0) > (p1 or 0) and (p3 or 0) > (p2 or 0) then
+				return 0.68, 0.42, 0.98
+			end
+		end
+		return 0.96, 0.76, 0.26
 	end
 	local c = cf and RAID_CLASS_COLORS and RAID_CLASS_COLORS[cf]
 	if c then return c.r, c.g, c.b end
-	return 0.22, 0.74, 0.97
+	return 0.28, 0.74, 0.98
 end
 
 local function ApplyBox(frame, bgAlpha)
@@ -380,18 +408,18 @@ function RR:ApplyRowBg(row, hovered, now)
 	local isWisp = entry and self:IsWhispered(entry.leaderKey, now)
 	if hovered then
 		if isWisp then
-			row.bg:SetVertexColor(0.11, 0.36, 0.16, 0.94)
+			row.bg:SetVertexColor(0.20, 0.80, 0.42, 0.24)
 		else
-			row.bg:SetVertexColor(0.14, 0.22, 0.30, 0.90)
+			row.bg:SetVertexColor(1, 1, 1, 0.08)
 		end
 	elseif isWisp then
-		row.bg:SetVertexColor(0.08, 0.30, 0.13, 0.92)
+		row.bg:SetVertexColor(0.18, 0.78, 0.40, 0.16)
 	elseif entry and entry.classMatch then
-		row.bg:SetVertexColor(0.08, 0.17, 0.14, 0.68)
+		row.bg:SetVertexColor(0.22, 0.82, 0.46, 0.09)
 	elseif row.even then
-		row.bg:SetVertexColor(0.08, 0.09, 0.12, 0.85)
+		row.bg:SetVertexColor(1, 1, 1, 0.025)
 	else
-		row.bg:SetVertexColor(0.05, 0.06, 0.08, 0.85)
+		row.bg:SetVertexColor(0, 0, 0, 0)
 	end
 end
 
@@ -544,39 +572,52 @@ function RR:WhisperLeader(entry)
 	self:UpdateGrid()
 end
 
--- Grid UI Construction ----------------------------------------------
+-- Grid UI Construction (Ultra-Minimal Compact HUD) ------------------
 
 local function SetBtnActive(btn, active)
 	btn.activeHighlight = active
+	local cr, cg, cb = GetClassRGB()
 	if active then
-		local cr, cg, cb = GetClassRGB()
-		btn:SetBackdropBorderColor(cr * 0.72, cg * 0.72, cb * 0.72, 1)
-		btn:SetBackdropColor(cr * 0.16 + 0.055, cg * 0.16 + 0.055, cb * 0.16 + 0.068, 1)
-		btn.label:SetTextColor(0.98, 0.98, 1.0)
+		if btn._fill then btn._fill:SetVertexColor(cr, cg, cb, 0.22) end
+		if btn._ul then btn._ul:SetVertexColor(cr, cg, cb, 1.0); btn._ul:Show() end
+		btn.label:SetTextColor(1, 1, 1)
 	else
-		btn:SetBackdropBorderColor(0.155, 0.160, 0.195, 1)
-		btn:SetBackdropColor(0.075, 0.075, 0.094, 1)
-		btn.label:SetTextColor(0.68, 0.70, 0.76)
+		if btn._fill then btn._fill:SetVertexColor(1, 1, 1, btn._isTab and 0.02 or 0.055) end
+		if btn._ul then btn._ul:Hide() end
+		btn.label:SetTextColor(0.76, 0.80, 0.87)
 	end
 end
 
 local function CreateMiniButton(parent, width, height, text)
 	local btn = CreateFrame("Button", nil, parent)
 	btn:SetSize(width, height)
-	ApplyBox(btn, 0.96)
-	btn:SetBackdropColor(0.10, 0.11, 0.13, 0.96)
-	btn:SetBackdropBorderColor(0.18, 0.19, 0.22, 1)
+
+	local fill = btn:CreateTexture(nil, "BACKGROUND")
+	fill:SetAllPoints(btn)
+	fill:SetTexture(WHITE_TEX)
+	fill:SetVertexColor(1, 1, 1, 0.04)
+	btn._fill = fill
+
+	local ul = btn:CreateTexture(nil, "OVERLAY")
+	ul:SetHeight(2)
+	ul:SetPoint("BOTTOMLEFT", 2, 0)
+	ul:SetPoint("BOTTOMRIGHT", -2, 0)
+	ul:SetTexture(WHITE_TEX)
+	ul:Hide()
+	btn._ul = ul
 
 	local fs = btn:CreateFontString(nil, "OVERLAY")
-	fs:SetFont(FONT, 10, "")
+	SetHUDFont(fs, 10.5)
 	fs:SetPoint("CENTER", btn, "CENTER", 0, 0)
 	fs:SetText(text or "")
-	fs:SetTextColor(0.84, 0.86, 0.90)
+	fs:SetTextColor(0.76, 0.79, 0.85)
 	btn.label = fs
 
 	btn:SetScript("OnEnter", function(self)
-		self:SetBackdropBorderColor(0.36, 0.40, 0.46, 1)
-		self:SetBackdropColor(0.16, 0.18, 0.21, 1)
+		if not self.activeHighlight then
+			self._fill:SetVertexColor(1, 1, 1, 0.10)
+			self.label:SetTextColor(1, 1, 1)
+		end
 	end)
 	btn:SetScript("OnLeave", function(self)
 		SetBtnActive(self, self.activeHighlight == true)
@@ -587,7 +628,7 @@ end
 function RR:CreateUI()
 	if self.frame then return end
 
-	local W, H = 770, 452
+	local W, H = 746, 394
 	local f = CreateFrame("Frame", "RaidRadarFrame", UIParent)
 	f:SetSize(W, H)
 	f:SetPoint("CENTER", UIParent, "CENTER", 0, 30)
@@ -605,39 +646,46 @@ function RR:CreateUI()
 		RaidRadarDB = RaidRadarDB or {}
 		RaidRadarDB.pos = { point, relPoint, x, y }
 	end)
-	ApplyBox(f, 1.0)
+	ApplyBox(f, 0.97)
+	f:SetBackdropColor(0.045, 0.048, 0.062, 0.97)
+	f:SetBackdropBorderColor(0.14, 0.15, 0.19, 1)
 	f:Hide()
 	tinsert(UISpecialFrames, "RaidRadarFrame")
 	self.frame = f
 
+	local cr, cg, cb = GetClassRGB()
+	local bgGrad = f:CreateTexture(nil, "BACKGROUND")
+	bgGrad:SetPoint("TOPLEFT", 1, -1)
+	bgGrad:SetPoint("BOTTOMRIGHT", -1, 1)
+	bgGrad:SetTexture(WHITE_TEX)
+	bgGrad:SetGradientAlpha("VERTICAL", 0.032, 0.034, 0.046, 0.95, 0.072, 0.076, 0.098, 0.95)
+
+	local topGlow = f:CreateTexture(nil, "BORDER")
+	topGlow:SetHeight(36)
+	topGlow:SetPoint("TOPLEFT", 1, -1)
+	topGlow:SetPoint("TOPRIGHT", -1, -1)
+	topGlow:SetTexture(WHITE_TEX)
+	topGlow:SetGradientAlpha("VERTICAL", cr, cg, cb, 0.0, cr, cg, cb, 0.14)
+
 	local stripe = f:CreateTexture(nil, "OVERLAY")
-	stripe:SetHeight(2)
+	stripe:SetHeight(1)
 	stripe:SetPoint("TOPLEFT", 1, -1)
 	stripe:SetPoint("TOPRIGHT", -1, -1)
 	stripe:SetTexture(WHITE_TEX)
-	local cr, cg, cb = GetClassRGB()
-	stripe:SetVertexColor(cr, cg, cb, 1)
+	stripe:SetVertexColor(cr, cg, cb, 0.95)
 
-	-- Header Bar (clean underline tabs matching ItemSense)
-	local header = CreateFrame("Frame", nil, f)
-	header:SetHeight(30)
-	header:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -3)
-	header:SetPoint("TOPRIGHT", f, "TOPRIGHT", -1, -3)
-	ApplyBox(header, 1)
-	header:SetBackdropColor(0.047, 0.047, 0.059, 1)
-	header:SetBackdropBorderColor(0.12, 0.125, 0.155, 1)
-
-	local title = header:CreateFontString(nil, "OVERLAY")
-	title:SetFont(FONT, 12.5, "")
-	title:SetPoint("LEFT", header, "LEFT", 12, 0)
+	-- Borderless Top Header Row
+	local title = f:CreateFontString(nil, "OVERLAY")
+	SetHUDFont(title, 13.5)
+	title:SetPoint("TOPLEFT", 12, -9)
 	title:SetText("|cfffafafaRaidRadar|r")
 
 	local function MakeHeaderTab(width, label, onClick)
-		local tb = CreateFrame("Button", nil, header)
+		local tb = CreateFrame("Button", nil, f)
 		tb:SetSize(width, 28)
 		local fs = tb:CreateFontString(nil, "OVERLAY")
-		fs:SetFont(FONT, 10.5, "")
-		fs:SetPoint("CENTER", 0, 1)
+		SetHUDFont(fs, 11)
+		fs:SetPoint("CENTER", 0, 0)
 		fs:SetText(label)
 		tb.label = fs
 		local ul = tb:CreateTexture(nil, "OVERLAY")
@@ -648,45 +696,46 @@ function RR:CreateUI()
 		ul:Hide()
 		tb.ul = ul
 		tb:SetScript("OnEnter", function(self)
-			if not self.activeHighlight then self.label:SetTextColor(0.88, 0.90, 0.95) end
+			if not self.activeHighlight then self.label:SetTextColor(1, 1, 1) end
 		end)
 		tb:SetScript("OnLeave", function(self)
-			if not self.activeHighlight then self.label:SetTextColor(0.55, 0.58, 0.65) end
+			if not self.activeHighlight then self.label:SetTextColor(0.74, 0.78, 0.85) end
 		end)
 		tb:SetScript("OnClick", onClick)
 		return tb
 	end
 
-	local tabFind = MakeHeaderTab(76, "Find Raid", function() RR:SetActiveTab("FIND") end)
-	tabFind:SetPoint("LEFT", title, "RIGHT", 14, 0)
+	local tabFind = MakeHeaderTab(58, "Find", function() RR:SetActiveTab("FIND") end)
+	tabFind:SetPoint("TOPLEFT", 86, -3)
 	self.tabFind = tabFind
 
-	local tabLead = MakeHeaderTab(106, "Lead / Post LFM", function() RR:SetActiveTab("LEAD") end)
+	local tabLead = MakeHeaderTab(78, "Post LFM", function() RR:SetActiveTab("LEAD") end)
 	tabLead:SetPoint("LEFT", tabFind, "RIGHT", 4, 0)
 	self.tabLead = tabLead
 
-	local countText = header:CreateFontString(nil, "OVERLAY")
-	countText:SetFont(FONT, 9.5, "")
-	countText:SetPoint("LEFT", tabLead, "RIGHT", 12, 0)
-	countText:SetTextColor(0.56, 0.72, 0.64)
+	local countText = f:CreateFontString(nil, "OVERLAY")
+	SetHUDFont(countText, 10)
+	countText:SetPoint("LEFT", tabLead, "RIGHT", 10, 0)
+	countText:SetTextColor(0.54, 0.72, 0.62)
 	self.countText = countText
 
-	local closeBtn = CreateMiniButton(header, 20, 20, "X")
-	closeBtn:SetPoint("RIGHT", header, "RIGHT", -6, 0)
-	closeBtn.label:SetTextColor(0.76, 0.78, 0.84)
-	closeBtn:SetScript("OnEnter", function(self)
-		self:SetBackdropColor(0.28, 0.12, 0.14, 1)
-		self:SetBackdropBorderColor(0.55, 0.22, 0.24, 1)
-		self.label:SetTextColor(1, 0.85, 0.85)
-	end)
-	closeBtn:SetScript("OnLeave", function(self)
-		self:SetBackdropColor(0.075, 0.075, 0.094, 1)
-		self:SetBackdropBorderColor(0.155, 0.160, 0.195, 1)
-		self.label:SetTextColor(0.76, 0.78, 0.84)
-	end)
+	local closeBtn = CreateFrame("Button", nil, f)
+	closeBtn:SetSize(20, 20)
+	closeBtn:SetPoint("TOPRIGHT", -7, -6)
+	local cBg = closeBtn:CreateTexture(nil, "BACKGROUND")
+	cBg:SetAllPoints(closeBtn)
+	cBg:SetTexture(WHITE_TEX)
+	cBg:SetVertexColor(0.85, 0.22, 0.24, 0)
+	local cFS = closeBtn:CreateFontString(nil, "OVERLAY")
+	SetHUDFont(cFS, 13)
+	cFS:SetPoint("CENTER", 0, 0)
+	cFS:SetText("×")
+	cFS:SetTextColor(0.55, 0.58, 0.66)
+	closeBtn:SetScript("OnEnter", function() cBg:SetVertexColor(0.85, 0.22, 0.24, 0.24); cFS:SetTextColor(1, 0.55, 0.55) end)
+	closeBtn:SetScript("OnLeave", function() cBg:SetVertexColor(0.85, 0.22, 0.24, 0); cFS:SetTextColor(0.55, 0.58, 0.66) end)
 	closeBtn:SetScript("OnClick", function() f:Hide() end)
 
-	local clearBtn = CreateMiniButton(header, 48, 20, "Clear")
+	local clearBtn = CreateMiniButton(f, 44, 20, "Clear")
 	clearBtn:SetPoint("RIGHT", closeBtn, "LEFT", -4, 0)
 	clearBtn:SetScript("OnClick", function()
 		RR.entries = {}
@@ -696,15 +745,14 @@ function RR:CreateUI()
 	end)
 	self.clearBtn = clearBtn
 
-	local pauseBtn = CreateMiniButton(header, 52, 20, "Pause")
+	local pauseBtn = CreateMiniButton(f, 48, 20, "Pause")
 	pauseBtn:SetPoint("RIGHT", clearBtn, "LEFT", -4, 0)
 	pauseBtn:SetScript("OnClick", function(btn)
 		RR.paused = not RR.paused
 		btn.label:SetText(RR.paused and "Resume" or "Pause")
 		btn.activeHighlight = RR.paused
 		if RR.paused then
-			btn:SetBackdropColor(0.26, 0.15, 0.06, 1)
-			btn:SetBackdropBorderColor(0.72, 0.45, 0.15, 1)
+			btn._fill:SetVertexColor(0.95, 0.65, 0.15, 0.22)
 			btn.label:SetTextColor(1, 0.82, 0.32)
 		else
 			SetBtnActive(btn, false)
@@ -713,18 +761,27 @@ function RR:CreateUI()
 	end)
 	self.pauseBtn = pauseBtn
 
+	local headLine = f:CreateTexture(nil, "ARTWORK")
+	headLine:SetHeight(1)
+	headLine:SetPoint("TOPLEFT", 0, -31)
+	headLine:SetPoint("TOPRIGHT", 0, -31)
+	headLine:SetTexture(WHITE_TEX)
+	headLine:SetVertexColor(1, 1, 1, 0.06)
+
 	-- Container for Tab 1: Find Raid
 	local fp = CreateFrame("Frame", nil, f)
 	fp:SetAllPoints(f)
 	self.finderPanel = fp
 
-	-- Filter Pills Row
+	-- Borderless Filter Tabs Row
 	self.filterButtons = {}
 	local fx = 10
-	local fy = -38
+	local fy = -35
 	for _, fDef in ipairs(FILTERS) do
-		local bw = max(44, (#fDef.label * 7) + 14)
+		local bw = max(36, (#fDef.label * 6) + 14)
 		local b = CreateMiniButton(fp, bw, 20, fDef.label)
+		b._isTab = true
+		b._fill:SetVertexColor(1, 1, 1, 0)
 		b:SetPoint("TOPLEFT", fp, "TOPLEFT", fx, fy)
 		b.filterKey = fDef.key
 		b:SetScript("OnClick", function()
@@ -734,18 +791,26 @@ function RR:CreateUI()
 			RR:UpdateGrid(true)
 		end)
 		self.filterButtons[#self.filterButtons + 1] = b
-		fx = fx + bw + 4
+		fx = fx + bw + 2
 	end
 
-	-- Search Box on the right of filter bar
+	-- Sleek Minimal Search Box on right
 	local searchBox = CreateFrame("EditBox", nil, fp)
-	searchBox:SetSize(165, 20)
+	searchBox:SetSize(156, 20)
 	searchBox:SetPoint("TOPRIGHT", fp, "TOPRIGHT", -10, fy)
-	searchBox:SetFont(FONT, 10, "")
+	SetHUDFont(searchBox, 10.5)
 	searchBox:SetAutoFocus(false)
 	searchBox:SetTextInsets(6, 6, 0, 0)
-	ApplyBox(searchBox, 1)
-	searchBox:SetBackdropColor(0.04, 0.05, 0.07, 1)
+	local sBg = searchBox:CreateTexture(nil, "BACKGROUND")
+	sBg:SetAllPoints(searchBox)
+	sBg:SetTexture(WHITE_TEX)
+	sBg:SetVertexColor(0, 0, 0, 0.34)
+	local sLine = searchBox:CreateTexture(nil, "OVERLAY")
+	sLine:SetHeight(1)
+	sLine:SetPoint("BOTTOMLEFT", 0, 0)
+	sLine:SetPoint("BOTTOMRIGHT", 0, 0)
+	sLine:SetTexture(WHITE_TEX)
+	sLine:SetVertexColor(1, 1, 1, 0.12)
 	searchBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 	searchBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
 	searchBox:SetScript("OnTextChanged", function(self)
@@ -754,54 +819,47 @@ function RR:CreateUI()
 		RR:UpdateGrid(true)
 	end)
 	local searchPH = searchBox:CreateFontString(nil, "OVERLAY")
-	searchPH:SetFont(FONT, 10, "")
+	SetHUDFont(searchPH, 10)
 	searchPH:SetPoint("LEFT", searchBox, "LEFT", 6, 0)
-	searchPH:SetText("Filter text...")
-	searchPH:SetTextColor(0.45, 0.48, 0.55)
+	searchPH:SetText("Search...")
+	searchPH:SetTextColor(0.42, 0.45, 0.52)
 	searchBox:HookScript("OnTextChanged", function(self)
 		if (self:GetText() or "") == "" then searchPH:Show() else searchPH:Hide() end
 	end)
 	self.searchBox = searchBox
 
-	-- Column Header Bar
+	-- Hairline Column Header (Zero Boxes, Zero Vertical Spreadsheet Lines!)
 	local colBar = CreateFrame("Frame", nil, fp)
-	colBar:SetSize(W - 20, 20)
-	colBar:SetPoint("TOPLEFT", fp, "TOPLEFT", 10, -64)
-	ApplyBox(colBar, 1)
-	colBar:SetBackdropColor(0.08, 0.085, 0.108, 1)
+	colBar:SetSize(W - 20, 18)
+	colBar:SetPoint("TOPLEFT", fp, "TOPLEFT", 10, -60)
+	local colUL = colBar:CreateTexture(nil, "ARTWORK")
+	colUL:SetHeight(1)
+	colUL:SetPoint("BOTTOMLEFT", 0, 0)
+	colUL:SetPoint("BOTTOMRIGHT", 0, 0)
+	colUL:SetTexture(WHITE_TEX)
+	colUL:SetVertexColor(1, 1, 1, 0.08)
 
 	local COLS = {
-		{ x = 6,   w = 78,  label = "Raid" },
-		{ x = 86,  w = 54,  label = "GS Req" },
-		{ x = 142, w = 54,  label = "Slots" },
-		{ x = 198, w = 96,  label = "Leader" },
-		{ x = 296, w = 315, label = "Roles / Info (Hover for full msg)" },
-		{ x = 613, w = 36,  label = "Age" },
-		{ x = 654, w = 88,  label = "Action" },
+		{ x = 6,   label = "RAID" },
+		{ x = 82,  label = "GS" },
+		{ x = 132, label = "SLOTS" },
+		{ x = 182, label = "LEADER" },
+		{ x = 276, label = "INFO" },
+		{ x = 594, label = "AGE" },
+		{ x = 656, label = "ACTION" },
 	}
 	for _, c in ipairs(COLS) do
 		local hfs = colBar:CreateFontString(nil, "OVERLAY")
-		hfs:SetFont(FONT, 10, "")
-		hfs:SetPoint("LEFT", colBar, "LEFT", c.x, 0)
-		hfs:SetTextColor(0.58, 0.62, 0.68)
+		SetHUDFont(hfs, 9)
+		hfs:SetPoint("LEFT", colBar, "LEFT", c.x, 1)
+		hfs:SetTextColor(0.46, 0.50, 0.58)
 		hfs:SetText(c.label)
 	end
 
-	local COL_DIVIDERS = { 82, 138, 194, 292, 609, 649 }
-	for _, dx in ipairs(COL_DIVIDERS) do
-		local hDiv = colBar:CreateTexture(nil, "OVERLAY")
-		hDiv:SetSize(1, 20)
-		hDiv:SetPoint("TOPLEFT", colBar, "TOPLEFT", dx, 0)
-		hDiv:SetTexture(WHITE_TEX)
-		hDiv:SetVertexColor(0.16, 0.17, 0.20, 0.9)
-	end
-
-	-- Grid Container (MouseWheel + Minimal Scrollbar)
+	-- Borderless Grid Container
 	local gridBox = CreateFrame("Frame", nil, fp)
-	gridBox:SetSize(W - 20, VISIBLE_ROWS * ROW_HEIGHT + 4)
+	gridBox:SetSize(W - 20, VISIBLE_ROWS * ROW_HEIGHT)
 	gridBox:SetPoint("TOPLEFT", colBar, "BOTTOMLEFT", 0, -2)
-	ApplyBox(gridBox, 1.0)
-	gridBox:SetBackdropColor(0.05, 0.05, 0.06, 1.0)
 
 	local function HandleGridScroll(_, delta)
 		local filtered = RR:GetFilteredEntries()
@@ -813,22 +871,22 @@ function RR:CreateUI()
 	gridBox:SetScript("OnMouseWheel", HandleGridScroll)
 	self.gridBox = gridBox
 
-	-- Minimal 6px vertical scrollbar on right edge of gridBox
+	-- Minimal 4px vertical scrollbar on right edge
 	local sb = CreateFrame("Slider", nil, gridBox)
 	sb:SetOrientation("VERTICAL")
-	sb:SetSize(6, VISIBLE_ROWS * ROW_HEIGHT)
-	sb:SetPoint("TOPRIGHT", gridBox, "TOPRIGHT", -3, -2)
+	sb:SetSize(4, VISIBLE_ROWS * ROW_HEIGHT)
+	sb:SetPoint("TOPRIGHT", gridBox, "TOPRIGHT", 0, 0)
 	sb:SetMinMaxValues(0, 0)
 	sb:SetValueStep(1)
 	sb:SetValue(0)
 	local sbTrack = sb:CreateTexture(nil, "BACKGROUND")
 	sbTrack:SetAllPoints(sb)
 	sbTrack:SetTexture(WHITE_TEX)
-	sbTrack:SetVertexColor(0.11, 0.12, 0.14, 1)
+	sbTrack:SetVertexColor(1, 1, 1, 0.04)
 	local sbThumb = sb:CreateTexture(nil, "OVERLAY")
-	sbThumb:SetSize(6, 36)
+	sbThumb:SetSize(4, 34)
 	sbThumb:SetTexture(WHITE_TEX)
-	sbThumb:SetVertexColor(0.32, 0.36, 0.42, 1)
+	sbThumb:SetVertexColor(0.45, 0.50, 0.58, 0.7)
 	sb:SetThumbTexture(sbThumb)
 	sb:SetScript("OnValueChanged", function(_, val)
 		if RR._updatingScrollBar then return end
@@ -843,18 +901,18 @@ function RR:CreateUI()
 	self.scrollBar = sb
 
 	local emptyText = gridBox:CreateFontString(nil, "OVERLAY")
-	emptyText:SetFont(FONT, 11, "")
+	SetHUDFont(emptyText, 11)
 	emptyText:SetPoint("CENTER", gridBox, "CENTER", 0, 0)
-	emptyText:SetTextColor(0.48, 0.52, 0.58)
-	emptyText:SetText("Listening to /global for LFM groups... (/rr test to preview)")
+	emptyText:SetTextColor(0.46, 0.49, 0.56)
+	emptyText:SetText("Listening to /global for LFM groups...")
 	self.emptyText = emptyText
 
-	-- Grid Rows
+	-- Clean Borderless Rows (Zero Cell Gridlines!)
 	self.rows = {}
 	for i = 1, VISIBLE_ROWS do
 		local row = CreateFrame("Frame", nil, gridBox)
-		row:SetSize(W - 34, ROW_HEIGHT)
-		row:SetPoint("TOPLEFT", gridBox, "TOPLEFT", 2, -2 - (i - 1) * ROW_HEIGHT)
+		row:SetSize(W - 28, ROW_HEIGHT)
+		row:SetPoint("TOPLEFT", gridBox, "TOPLEFT", 0, -(i - 1) * ROW_HEIGHT)
 		row:EnableMouse(true)
 		row:EnableMouseWheel(true)
 		row:SetScript("OnMouseWheel", HandleGridScroll)
@@ -865,53 +923,44 @@ function RR:CreateUI()
 		row.bg = bg
 		row.even = (i % 2 == 0)
 
-		-- Subtle horizontal row hairline + vertical cell dividers
 		local hLine = row:CreateTexture(nil, "BORDER")
 		hLine:SetHeight(1)
 		hLine:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
 		hLine:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
 		hLine:SetTexture(WHITE_TEX)
-		hLine:SetVertexColor(0.14, 0.15, 0.18, 0.85)
-
-		for _, dx in ipairs(COL_DIVIDERS) do
-			local vLine = row:CreateTexture(nil, "BORDER")
-			vLine:SetSize(1, ROW_HEIGHT)
-			vLine:SetPoint("TOPLEFT", row, "TOPLEFT", dx - 2, 0)
-			vLine:SetTexture(WHITE_TEX)
-			vLine:SetVertexColor(0.15, 0.16, 0.19, 0.85)
-		end
+		hLine:SetVertexColor(1, 1, 1, 0.035)
 
 		local raidFS = row:CreateFontString(nil, "OVERLAY")
-		raidFS:SetFont(FONT, 10, "OUTLINE")
+		SetHUDFont(raidFS, 11)
 		raidFS:SetPoint("LEFT", row, "LEFT", 6, 0)
-		raidFS:SetWidth(78)
+		raidFS:SetWidth(74)
 		raidFS:SetJustifyH("LEFT")
 		row.raidFS = raidFS
 
 		local gsFS = row:CreateFontString(nil, "OVERLAY")
-		gsFS:SetFont(FONT, 10, "OUTLINE")
-		gsFS:SetPoint("LEFT", row, "LEFT", 86, 0)
-		gsFS:SetWidth(54)
+		SetHUDFont(gsFS, 10.5)
+		gsFS:SetPoint("LEFT", row, "LEFT", 82, 0)
+		gsFS:SetWidth(48)
 		gsFS:SetJustifyH("LEFT")
 		row.gsFS = gsFS
 
 		local slotFS = row:CreateFontString(nil, "OVERLAY")
-		slotFS:SetFont(FONT, 10, "OUTLINE")
-		slotFS:SetPoint("LEFT", row, "LEFT", 142, 0)
-		slotFS:SetWidth(54)
+		SetHUDFont(slotFS, 10.5)
+		slotFS:SetPoint("LEFT", row, "LEFT", 132, 0)
+		slotFS:SetWidth(48)
 		slotFS:SetJustifyH("LEFT")
 		row.slotFS = slotFS
 
 		local leaderFS = row:CreateFontString(nil, "OVERLAY")
-		leaderFS:SetFont(FONT, 10, "OUTLINE")
-		leaderFS:SetPoint("LEFT", row, "LEFT", 198, 0)
-		leaderFS:SetWidth(94)
+		SetHUDFont(leaderFS, 11)
+		leaderFS:SetPoint("LEFT", row, "LEFT", 182, 0)
+		leaderFS:SetWidth(90)
 		leaderFS:SetJustifyH("LEFT")
 		row.leaderFS = leaderFS
 
 		local msgFS = row:CreateFontString(nil, "OVERLAY")
-		msgFS:SetFont(FONT, 10, "")
-		msgFS:SetPoint("LEFT", row, "LEFT", 296, 0)
+		SetHUDFont(msgFS, 10.5)
+		msgFS:SetPoint("LEFT", row, "LEFT", 276, 0)
 		msgFS:SetWidth(312)
 		msgFS:SetHeight(16)
 		msgFS:SetJustifyH("LEFT")
@@ -920,15 +969,15 @@ function RR:CreateUI()
 		row.msgFS = msgFS
 
 		local ageFS = row:CreateFontString(nil, "OVERLAY")
-		ageFS:SetFont(FONT, 9, "OUTLINE")
-		ageFS:SetPoint("LEFT", row, "LEFT", 613, 0)
-		ageFS:SetWidth(36)
+		SetHUDFont(ageFS, 10)
+		ageFS:SetPoint("LEFT", row, "LEFT", 594, 0)
+		ageFS:SetWidth(34)
 		ageFS:SetJustifyH("LEFT")
-		ageFS:SetTextColor(0.60, 0.65, 0.72)
+		ageFS:SetTextColor(0.52, 0.56, 0.64)
 		row.ageFS = ageFS
 
-		local wBtn = CreateMiniButton(row, 84, 19, "Whisper")
-		wBtn:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+		local wBtn = CreateMiniButton(row, 68, 18, "Whisper")
+		wBtn:SetPoint("RIGHT", row, "RIGHT", -2, 0)
 		wBtn:EnableMouseWheel(true)
 		wBtn:SetScript("OnMouseWheel", HandleGridScroll)
 		wBtn:SetScript("OnClick", function()
@@ -947,14 +996,12 @@ function RR:CreateUI()
 			RR:ApplyRowBg(self, true)
 			if self.entry then
 				GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
-				GameTooltip:SetText(self.entry.raid .. "  —  " .. self.entry.leader, 0, 0.9, 1)
-				GameTooltip:AddLine(self.entry.msg, 1, 1, 1, true)
+				GameTooltip:SetText(self.entry.raid .. "  —  " .. self.entry.leader, 1, 1, 1)
+				GameTooltip:AddLine(self.entry.msg, 0.92, 0.94, 0.98, true)
 				GameTooltip:AddLine(" ")
-				GameTooltip:AddLine("GS Req: " .. self.entry.gs .. "   |   Slots: " .. self.entry.slots, 1, 0.85, 0.25)
+				GameTooltip:AddLine("GS: " .. self.entry.gs .. "   ·   Slots: " .. self.entry.slots, 0.98, 0.82, 0.25)
 				if RR:IsWhispered(self.entry.leaderKey) then
-					GameTooltip:AddLine("Already whispered (pinned to bottom)", 0.30, 1.0, 0.45)
-				else
-					GameTooltip:AddLine("Click row for full details  •  Click [Whisper] for 1-click invite", 0.4, 1, 0.5)
+					GameTooltip:AddLine("Already whispered", 0.30, 0.88, 0.50)
 				end
 				GameTooltip:Show()
 			end
@@ -968,40 +1015,39 @@ function RR:CreateUI()
 		self.rows[i] = row
 	end
 
-	-- Bottom Auto-Whisper Profile Panel
-	local footer = CreateFrame("Frame", nil, fp)
-	footer:SetSize(W - 20, 78)
-	footer:SetPoint("BOTTOMLEFT", fp, "BOTTOMLEFT", 10, 10)
-	ApplyBox(footer, 1.0)
-	footer:SetBackdropColor(0.065, 0.068, 0.088, 1.0)
+	-- Ultra-Minimal Single-Row Whisper Bar (Zero Boxed Footer, Zero Tip Clutter!)
+	local footLine = fp:CreateTexture(nil, "ARTWORK")
+	footLine:SetHeight(1)
+	footLine:SetPoint("BOTTOMLEFT", fp, "BOTTOMLEFT", 10, 38)
+	footLine:SetPoint("BOTTOMRIGHT", fp, "BOTTOMRIGHT", -10, 38)
+	footLine:SetTexture(WHITE_TEX)
+	footLine:SetVertexColor(1, 1, 1, 0.06)
 
-	local profLabel = footer:CreateFontString(nil, "OVERLAY")
-	profLabel:SetFont(FONT, 10, "")
-	profLabel:SetPoint("TOPLEFT", footer, "TOPLEFT", 10, -8)
-	profLabel:SetText("|cffe4e4e7Auto-Whisper|r  |cff6b7280(editable)|r")
-
-	-- Recessed Segmented Role Selector (crystal-clear active highlight)
-	local roleWrap = CreateFrame("Frame", nil, footer)
-	roleWrap:SetSize(176, 20)
-	roleWrap:SetPoint("TOPRIGHT", footer, "TOPRIGHT", -8, -5)
-	ApplyBox(roleWrap, 1.0)
-	roleWrap:SetBackdropColor(0.035, 0.035, 0.048, 1.0)
-	roleWrap:SetBackdropBorderColor(0.155, 0.160, 0.195, 1)
+	local roleWrap = CreateFrame("Frame", nil, fp)
+	roleWrap:SetSize(156, 22)
+	roleWrap:SetPoint("BOTTOMLEFT", fp, "BOTTOMLEFT", 10, 9)
+	local rwBg = roleWrap:CreateTexture(nil, "BACKGROUND")
+	rwBg:SetAllPoints(roleWrap)
+	rwBg:SetTexture(WHITE_TEX)
+	rwBg:SetVertexColor(0, 0, 0, 0.32)
 
 	local roles = { "Auto", "DPS", "Tank", "Heal" }
 	self.roleButtons = {}
 	for idx = 1, #roles do
 		local rName = roles[idx]
 		local rb = CreateFrame("Button", nil, roleWrap)
-		rb:SetSize(42, 16)
-		rb:SetPoint("LEFT", roleWrap, "LEFT", 2 + (idx - 1) * 43, 0)
-		ApplyBox(rb, 1.0)
-		rb:SetBackdropColor(0, 0, 0, 0)
-		rb:SetBackdropBorderColor(0, 0, 0, 0)
+		rb:SetSize(39, 22)
+		rb:SetPoint("LEFT", roleWrap, "LEFT", (idx - 1) * 39, 0)
+
+		local rFill = rb:CreateTexture(nil, "BACKGROUND")
+		rFill:SetAllPoints(rb)
+		rFill:SetTexture(WHITE_TEX)
+		rFill:SetVertexColor(1, 1, 1, 0)
+		rb._fill = rFill
 
 		local rFS = rb:CreateFontString(nil, "OVERLAY")
-		rFS:SetFont(FONT, 9.5, "")
-		rFS:SetPoint("CENTER", 0, 0)
+		SetHUDFont(rFS, 10)
+		rFS:SetPoint("CENTER", 0, 1)
 		rFS:SetText(rName)
 		rb.label = rFS
 
@@ -1016,14 +1062,14 @@ function RR:CreateUI()
 		rb.roleVal = (rName == "Auto") and nil or rName
 		rb:SetScript("OnEnter", function(self)
 			if not self.activeHighlight then
-				self:SetBackdropColor(0.12, 0.13, 0.17, 1)
-				self.label:SetTextColor(0.88, 0.90, 0.95)
+				self._fill:SetVertexColor(1, 1, 1, 0.07)
+				self.label:SetTextColor(0.90, 0.92, 0.96)
 			end
 		end)
 		rb:SetScript("OnLeave", function(self)
 			if not self.activeHighlight then
-				self:SetBackdropColor(0, 0, 0, 0)
-				self.label:SetTextColor(0.54, 0.57, 0.64)
+				self._fill:SetVertexColor(1, 1, 1, 0)
+				self.label:SetTextColor(0.50, 0.54, 0.62)
 			end
 		end)
 		rb:SetScript("OnClick", function()
@@ -1035,16 +1081,31 @@ function RR:CreateUI()
 		self.roleButtons[#self.roleButtons + 1] = rb
 	end
 
-	-- Editable Whisper Preview Box
-	local wBox = CreateFrame("EditBox", nil, footer)
-	wBox:SetSize(W - 142, 24)
-	wBox:SetPoint("TOPLEFT", footer, "TOPLEFT", 10, -28)
-	wBox:SetFont(FONT, 11, "")
+	local refreshBtn = CreateMiniButton(fp, 54, 22, "Sync")
+	refreshBtn:SetPoint("BOTTOMRIGHT", fp, "BOTTOMRIGHT", -10, 9)
+	refreshBtn:SetScript("OnClick", function()
+		RR.customWhisperEdited = false
+		RR:RefreshWhisperBox()
+		PrintMsg("Profile refreshed: " .. RR:GetPlayerSpecString())
+	end)
+
+	local wBox = CreateFrame("EditBox", nil, fp)
+	wBox:SetHeight(22)
+	wBox:SetPoint("LEFT", roleWrap, "RIGHT", 6, 0)
+	wBox:SetPoint("RIGHT", refreshBtn, "LEFT", -6, 0)
+	SetHUDFont(wBox, 11)
 	wBox:SetAutoFocus(false)
-	wBox:SetTextInsets(8, 8, 0, 0)
-	ApplyBox(wBox, 1)
-	wBox:SetBackdropColor(0.04, 0.04, 0.055, 1)
-	wBox:SetBackdropBorderColor(0.18, 0.20, 0.25, 1)
+	wBox:SetTextInsets(7, 7, 0, 0)
+	local wbBg = wBox:CreateTexture(nil, "BACKGROUND")
+	wbBg:SetAllPoints(wBox)
+	wbBg:SetTexture(WHITE_TEX)
+	wbBg:SetVertexColor(0, 0, 0, 0.34)
+	local wbLine = wBox:CreateTexture(nil, "OVERLAY")
+	wbLine:SetHeight(1)
+	wbLine:SetPoint("BOTTOMLEFT", 0, 0)
+	wbLine:SetPoint("BOTTOMRIGHT", 0, 0)
+	wbLine:SetTexture(WHITE_TEX)
+	wbLine:SetVertexColor(1, 1, 1, 0.12)
 	wBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 	wBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
 	wBox:SetScript("OnTextChanged", function(self, isUser)
@@ -1053,20 +1114,6 @@ function RR:CreateUI()
 		end
 	end)
 	self.whisperBox = wBox
-
-	local refreshBtn = CreateMiniButton(footer, 106, 24, "Auto-Detect")
-	refreshBtn:SetPoint("LEFT", wBox, "RIGHT", 6, 0)
-	refreshBtn:SetScript("OnClick", function()
-		RR.customWhisperEdited = false
-		RR:RefreshWhisperBox()
-		PrintMsg("Profile refreshed: " .. RR:GetPlayerSpecString())
-	end)
-
-	local tipLine = footer:CreateFontString(nil, "OVERLAY")
-	tipLine:SetFont(FONT, 9, "")
-	tipLine:SetPoint("BOTTOMLEFT", footer, "BOTTOMLEFT", 10, 7)
-	tipLine:SetTextColor(0.50, 0.54, 0.62)
-	tipLine:SetText("|cff4ade80Green|r = matches your class   •   Hover row for full message   •   /rr")
 
 	-- Movable Minimap / Toggle Pill
 	local mini = CreateFrame("Button", "RaidRadarToggleBtn", UIParent)
@@ -1132,6 +1179,13 @@ function RR:CreateUI()
 			RR.paused = not RR.paused
 			if RR.pauseBtn and RR.pauseBtn.label then
 				RR.pauseBtn.label:SetText(RR.paused and "Resume" or "Pause")
+				RR.pauseBtn.activeHighlight = RR.paused
+				if RR.paused then
+					if RR.pauseBtn._fill then RR.pauseBtn._fill:SetVertexColor(0.95, 0.65, 0.15, 0.22) end
+					RR.pauseBtn.label:SetTextColor(1, 0.82, 0.32)
+				else
+					SetBtnActive(RR.pauseBtn, false)
+				end
 			end
 			if GameTooltip:IsOwned(self) then ShowMiniTooltip(self) end
 		else
@@ -1139,7 +1193,7 @@ function RR:CreateUI()
 		end
 	end)
 	local miniFS = mini:CreateFontString(nil, "OVERLAY")
-	miniFS:SetFont(FONT, 10, "")
+	SetHUDFont(miniFS, 11)
 	miniFS:SetPoint("CENTER", mini, "CENTER", 0, 0)
 	miniFS:SetText("|cffd4d8dfRaidRadar|r")
 	mini.label = miniFS
@@ -1287,19 +1341,42 @@ function RR:CreateLeaderPanel(parent, W, H)
 
 	local function AddSectionLabel(text, y)
 		local fs = lp:CreateFontString(nil, "OVERLAY")
-		fs:SetFont(FONT, 10, "")
+		SetHUDFont(fs, 9)
 		fs:SetPoint("TOPLEFT", lp, "TOPLEFT", 14, y)
-		fs:SetTextColor(0.62, 0.66, 0.72)
+		fs:SetTextColor(0.46, 0.50, 0.58)
 		fs:SetText(text)
 		return fs
 	end
 
+	local function MakeMinimalEdit(w, h, y, fontSz)
+		local eb = CreateFrame("EditBox", nil, lp)
+		eb:SetSize(w, h)
+		eb:SetPoint("TOPLEFT", lp, "TOPLEFT", 14, y)
+		SetHUDFont(eb, fontSz or 11)
+		eb:SetAutoFocus(false)
+		eb:SetTextInsets(7, 7, 0, 0)
+		eb:SetTextColor(0.92, 0.94, 0.98)
+		local bg = eb:CreateTexture(nil, "BACKGROUND")
+		bg:SetAllPoints(eb)
+		bg:SetTexture(WHITE_TEX)
+		bg:SetVertexColor(0, 0, 0, 0.34)
+		local line = eb:CreateTexture(nil, "OVERLAY")
+		line:SetHeight(1)
+		line:SetPoint("BOTTOMLEFT", 0, 0)
+		line:SetPoint("BOTTOMRIGHT", 0, 0)
+		line:SetTexture(WHITE_TEX)
+		line:SetVertexColor(1, 1, 1, 0.14)
+		eb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+		eb:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+		return eb
+	end
+
 	-- 1. Raid / Dungeon Picker
-	AddSectionLabel("1. Select Raid / Dungeon:", -38)
+	AddSectionLabel("RAID / INSTANCE", -40)
 	self.leadRaidBtns = {}
-	local rx, ry = 14, -56
-	for idx, rDef in ipairs(LEADER_RAIDS) do
-		local b = CreateMiniButton(lp, 58, 22, rDef.label)
+	local rx, ry = 14, -55
+	for _, rDef in ipairs(LEADER_RAIDS) do
+		local b = CreateMiniButton(lp, 56, 22, rDef.label)
 		b:SetPoint("TOPLEFT", lp, "TOPLEFT", rx, ry)
 		b.raidDef = rDef
 		b:SetScript("OnClick", function()
@@ -1310,16 +1387,16 @@ function RR:CreateLeaderPanel(parent, W, H)
 			RR:RefreshLeaderPreview()
 		end)
 		self.leadRaidBtns[#self.leadRaidBtns + 1] = b
-		rx = rx + 61
+		rx = rx + 60
 	end
 
 	-- 2. GS Requirement + Group Size Toggle
-	AddSectionLabel("2. GearScore Requirement & Group Count:", -90)
+	AddSectionLabel("MIN GEARSCORE", -88)
 	self.leadGsBtns = {}
 	local gx = 14
 	for _, gVal in ipairs(LEADER_GS) do
 		local b = CreateMiniButton(lp, 54, 22, gVal)
-		b:SetPoint("TOPLEFT", lp, "TOPLEFT", gx, -108)
+		b:SetPoint("TOPLEFT", lp, "TOPLEFT", gx, -103)
 		b.gsVal = gVal
 		b:SetScript("OnClick", function()
 			RR.leadCfg.gs = gVal
@@ -1331,11 +1408,11 @@ function RR:CreateLeaderPanel(parent, W, H)
 		gx = gx + 58
 	end
 
-	local sizeBtn = CreateMiniButton(lp, 165, 22, "Auto Group Size: ON")
-	sizeBtn:SetPoint("TOPRIGHT", lp, "TOPRIGHT", -14, -108)
+	local sizeBtn = CreateMiniButton(lp, 126, 22, "Auto Size: ON")
+	sizeBtn:SetPoint("TOPRIGHT", lp, "TOPRIGHT", -14, -103)
 	sizeBtn:SetScript("OnClick", function(btn)
 		RR.leadCfg.includeSize = not RR.leadCfg.includeSize
-		btn.label:SetText(RR.leadCfg.includeSize and "Auto Group Size: ON" or "Auto Group Size: OFF")
+		btn.label:SetText(RR.leadCfg.includeSize and "Auto Size: ON" or "Auto Size: OFF")
 		RR.leadCustomEdited = false
 		RR:UpdateLeaderStyles()
 		RR:RefreshLeaderPreview()
@@ -1343,40 +1420,51 @@ function RR:CreateLeaderPanel(parent, W, H)
 	self.leadSizeBtn = sizeBtn
 
 	-- 3. Role Slot Counters
-	AddSectionLabel("3. Slots Needed (click - / +):", -142)
+	AddSectionLabel("SLOTS NEEDED", -136)
 	local slotDefs = {
-		{ key = "tank", label = "Tank",    color = { 0.30, 0.70, 1.00 }, maxVal = 4  },
-		{ key = "heal", label = "Healer",  color = { 0.25, 1.00, 0.45 }, maxVal = 8  },
-		{ key = "mdps", label = "MDPS",    color = { 1.00, 0.55, 0.20 }, maxVal = 18 },
-		{ key = "rdps", label = "RDPS",    color = { 1.00, 0.85, 0.25 }, maxVal = 18 },
-		{ key = "dps",  label = "Any DPS", color = { 1.00, 0.35, 0.35 }, maxVal = 20 },
+		{ key = "tank", label = "Tank",    color = { 0.34, 0.72, 1.00 }, maxVal = 4  },
+		{ key = "heal", label = "Healer",  color = { 0.28, 0.92, 0.50 }, maxVal = 8  },
+		{ key = "mdps", label = "MDPS",    color = { 1.00, 0.58, 0.24 }, maxVal = 18 },
+		{ key = "rdps", label = "RDPS",    color = { 1.00, 0.85, 0.28 }, maxVal = 18 },
+		{ key = "dps",  label = "Any DPS", color = { 0.98, 0.42, 0.42 }, maxVal = 20 },
 	}
 	self.leadSlotLabels = {}
 	local sx = 14
 	for _, sd in ipairs(slotDefs) do
 		local box = CreateFrame("Frame", nil, lp)
-		box:SetSize(142, 46)
-		box:SetPoint("TOPLEFT", lp, "TOPLEFT", sx, -160)
-		ApplyBox(box, 0.95)
-		box:SetBackdropColor(0.08, 0.10, 0.14, 1)
+		box:SetSize(136, 42)
+		box:SetPoint("TOPLEFT", lp, "TOPLEFT", sx, -151)
+
+		local bBg = box:CreateTexture(nil, "BACKGROUND")
+		bBg:SetAllPoints(box)
+		bBg:SetTexture(WHITE_TEX)
+		bBg:SetVertexColor(1, 1, 1, 0.03)
+
+		local bAccent = box:CreateTexture(nil, "ARTWORK")
+		bAccent:SetHeight(1)
+		bAccent:SetPoint("TOPLEFT", 0, 0)
+		bAccent:SetPoint("TOPRIGHT", 0, 0)
+		bAccent:SetTexture(WHITE_TEX)
+		bAccent:SetVertexColor(sd.color[1], sd.color[2], sd.color[3], 0.45)
 
 		local lbl = box:CreateFontString(nil, "OVERLAY")
-		lbl:SetFont(FONT, 10, "OUTLINE")
-		lbl:SetPoint("TOP", box, "TOP", 0, -5)
+		SetHUDFont(lbl, 10)
+		lbl:SetPoint("TOP", box, "TOP", 0, -4)
 		lbl:SetText(sd.label)
 		lbl:SetTextColor(sd.color[1], sd.color[2], sd.color[3])
 
-		local minus = CreateMiniButton(box, 26, 20, "-")
-		minus:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 8, 5)
+		local minus = CreateMiniButton(box, 26, 18, "-")
+		minus:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 6, 4)
 
 		local valFS = box:CreateFontString(nil, "OVERLAY")
-		valFS:SetFont(FONT, 13, "OUTLINE")
-		valFS:SetPoint("BOTTOM", box, "BOTTOM", 0, 8)
+		SetHUDFont(valFS, 13.5)
+		valFS:SetPoint("BOTTOM", box, "BOTTOM", 0, 5)
+		valFS:SetTextColor(0.96, 0.97, 0.99)
 		valFS:SetText(tostring(RR.leadCfg[sd.key] or 0))
 		self.leadSlotLabels[sd.key] = valFS
 
-		local plus = CreateMiniButton(box, 26, 20, "+")
-		plus:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -8, 5)
+		local plus = CreateMiniButton(box, 26, 18, "+")
+		plus:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -6, 4)
 
 		minus:SetScript("OnClick", function()
 			RR.leadCfg[sd.key] = max(0, (RR.leadCfg[sd.key] or 0) - 1)
@@ -1391,81 +1479,75 @@ function RR:CreateLeaderPanel(parent, W, H)
 			RR:RefreshLeaderPreview()
 		end)
 
-		sx = sx + 150
+		sx = sx + 145
 	end
 
 	-- 4. Extra Notes / Reserved Box
-	AddSectionLabel("4. Extra Notes / Reserved Items (optional):", -218)
-	local notesBox = CreateFrame("EditBox", nil, lp)
-	notesBox:SetSize(W - 28, 24)
-	notesBox:SetPoint("TOPLEFT", lp, "TOPLEFT", 14, -236)
-	notesBox:SetFont(FONT, 11, "")
-	notesBox:SetAutoFocus(false)
-	notesBox:SetTextInsets(8, 8, 0, 0)
-	ApplyBox(notesBox, 1)
-	notesBox:SetBackdropColor(0.03, 0.04, 0.06, 1)
-	notesBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-	notesBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+	AddSectionLabel("NOTES / RESERVED", -206)
+	local notesBox = MakeMinimalEdit(W - 28, 22, -221, 10.5)
 	notesBox:SetScript("OnTextChanged", function(self)
 		RR.leadCfg.notes = self:GetText() or ""
 		RR.leadCustomEdited = false
 		RR:RefreshLeaderPreview()
 	end)
 	local notesPH = notesBox:CreateFontString(nil, "OVERLAY")
-	notesPH:SetFont(FONT, 10, "")
-	notesPH:SetPoint("LEFT", notesBox, "LEFT", 8, 0)
-	notesPH:SetText("Example: DBW+SFS res, 6 bosses, link achv, Discord req...")
-	notesPH:SetTextColor(0.42, 0.46, 0.54)
+	SetHUDFont(notesPH, 10)
+	notesPH:SetPoint("LEFT", notesBox, "LEFT", 7, 0)
+	notesPH:SetText("DBW+SFS res, 6 bosses, link achv...")
+	notesPH:SetTextColor(0.40, 0.44, 0.52)
 	notesBox:HookScript("OnTextChanged", function(self)
 		if (self:GetText() or "") == "" then notesPH:Show() else notesPH:Hide() end
 	end)
 	self.leadNotesBox = notesBox
 
 	-- 5. Generated LFM Message Preview & Copy Box
-	AddSectionLabel("5. Generated LFM Message (editable • click Copy Text then Ctrl+C):", -272)
-	local prevBox = CreateFrame("EditBox", nil, lp)
-	prevBox:SetSize(W - 28, 30)
-	prevBox:SetPoint("TOPLEFT", lp, "TOPLEFT", 14, -290)
-	prevBox:SetFont(FONT, 11, "")
-	prevBox:SetAutoFocus(false)
-	prevBox:SetTextInsets(8, 8, 0, 0)
-	ApplyBox(prevBox, 1)
-	prevBox:SetBackdropColor(0.04, 0.04, 0.05, 1)
-	prevBox:SetBackdropBorderColor(0.24, 0.27, 0.32, 1)
-	prevBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-	prevBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+	AddSectionLabel("MESSAGE PREVIEW", -255)
+	local prevBox = MakeMinimalEdit(W - 28, 26, -270, 11)
 	prevBox:SetScript("OnTextChanged", function(_, isUser)
 		if isUser then RR.leadCustomEdited = true end
 	end)
 	self.leadPreviewBox = prevBox
 
 	-- 6. Channel Picker + Post / Copy / Reset Buttons
-	AddSectionLabel("6. Target Channel:", -334)
+	local footSep = lp:CreateTexture(nil, "ARTWORK")
+	footSep:SetHeight(1)
+	footSep:SetPoint("BOTTOMLEFT", lp, "BOTTOMLEFT", 0, 42)
+	footSep:SetPoint("BOTTOMRIGHT", lp, "BOTTOMRIGHT", 0, 42)
+	footSep:SetTexture(WHITE_TEX)
+	footSep:SetVertexColor(1, 1, 1, 0.06)
+
 	self.leadChanBtns = {}
 	local cx = 14
 	for _, chName in ipairs(LEADER_CHANS) do
-		local cb = CreateMiniButton(lp, 62, 24, chName)
-		cb:SetPoint("TOPLEFT", lp, "TOPLEFT", cx, -352)
+		local cb = CreateMiniButton(lp, 58, 22, chName)
+		cb:SetPoint("BOTTOMLEFT", lp, "BOTTOMLEFT", cx, 10)
 		cb.chanVal = chName
 		cb:SetScript("OnClick", function()
 			RR.leadCfg.channel = chName
 			RR:UpdateLeaderStyles()
 		end)
 		self.leadChanBtns[#self.leadChanBtns + 1] = cb
-		cx = cx + 66
+		cx = cx + 62
 	end
 
-	local postBtn = CreateMiniButton(lp, 130, 26, "Post to Chat")
-	postBtn:SetPoint("BOTTOMRIGHT", lp, "BOTTOMRIGHT", -14, 18)
-	postBtn.label:SetTextColor(0.65, 0.92, 0.72)
-	postBtn:SetBackdropBorderColor(0.26, 0.42, 0.30, 1)
+	local postBtn = CreateMiniButton(lp, 114, 24, "Post to Chat")
+	postBtn:SetPoint("BOTTOMRIGHT", lp, "BOTTOMRIGHT", -14, 9)
+	postBtn._fill:SetVertexColor(0.16, 0.72, 0.38, 0.18)
+	postBtn.label:SetTextColor(0.45, 0.96, 0.64)
+	postBtn:SetScript("OnEnter", function(self)
+		self._fill:SetVertexColor(0.16, 0.72, 0.38, 0.30)
+		self.label:SetTextColor(0.70, 1, 0.80)
+	end)
+	postBtn:SetScript("OnLeave", function(self)
+		self._fill:SetVertexColor(0.16, 0.72, 0.38, 0.18)
+		self.label:SetTextColor(0.45, 0.96, 0.64)
+	end)
 	postBtn:SetScript("OnClick", function()
 		RR:PostLeaderMessage()
 	end)
 
-	local copyBtn = CreateMiniButton(lp, 110, 26, "Copy Text")
-	copyBtn:SetPoint("RIGHT", postBtn, "LEFT", -8, 0)
-	copyBtn.label:SetTextColor(0.84, 0.88, 0.94)
+	local copyBtn = CreateMiniButton(lp, 78, 24, "Copy")
+	copyBtn:SetPoint("RIGHT", postBtn, "LEFT", -6, 0)
 	copyBtn:SetScript("OnClick", function()
 		if RR.leadPreviewBox then
 			RR.leadPreviewBox:SetFocus()
@@ -1474,8 +1556,8 @@ function RR:CreateLeaderPanel(parent, W, H)
 		end
 	end)
 
-	local resetBtn = CreateMiniButton(lp, 70, 26, "Reset")
-	resetBtn:SetPoint("RIGHT", copyBtn, "LEFT", -8, 0)
+	local resetBtn = CreateMiniButton(lp, 58, 24, "Reset")
+	resetBtn:SetPoint("RIGHT", copyBtn, "LEFT", -6, 0)
 	resetBtn:SetScript("OnClick", function()
 		RR.leadCfg.tank = 0
 		RR.leadCfg.heal = 0
@@ -1484,7 +1566,7 @@ function RR:CreateLeaderPanel(parent, W, H)
 		RR.leadCfg.dps = 0
 		RR.leadCfg.notes = ""
 		RR.leadCustomEdited = false
-		for k, fs in pairs(RR.leadSlotLabels) do fs:SetText("0") end
+		for _, fs in pairs(RR.leadSlotLabels) do fs:SetText("0") end
 		if RR.leadNotesBox then RR.leadNotesBox:SetText("") end
 		RR:RefreshLeaderPreview()
 	end)
@@ -1532,10 +1614,10 @@ function RR:SetActiveTab(tab)
 		if not tb then return end
 		tb.activeHighlight = active
 		if active then
-			tb.label:SetTextColor(0.98, 0.98, 1.0)
+			tb.label:SetTextColor(1, 1, 1)
 			if tb.ul then tb.ul:SetVertexColor(cr, cg, cb, 1); tb.ul:Show() end
 		else
-			tb.label:SetTextColor(0.55, 0.58, 0.65)
+			tb.label:SetTextColor(0.74, 0.78, 0.85)
 			if tb.ul then tb.ul:Hide() end
 		end
 	end
@@ -1557,14 +1639,12 @@ function RR:UpdateRoleStyles()
 		local active = (b.roleVal == self.roleOverride)
 		b.activeHighlight = active
 		if active then
-			b:SetBackdropColor(cr * 0.24 + 0.06, cg * 0.24 + 0.06, cb * 0.24 + 0.08, 1)
-			b:SetBackdropBorderColor(cr * 0.65, cg * 0.65, cb * 0.65, 0.9)
+			b._fill:SetVertexColor(cr, cg, cb, 0.24)
 			b.label:SetTextColor(1, 1, 1)
-			if b.ul then b.ul:SetVertexColor(cr, cg, cb, 1); b.ul:Show() end
+			if b.ul then b.ul:SetVertexColor(cr, cg, cb, 1.0); b.ul:Show() end
 		else
-			b:SetBackdropColor(0, 0, 0, 0)
-			b:SetBackdropBorderColor(0, 0, 0, 0)
-			b.label:SetTextColor(0.54, 0.57, 0.64)
+			b._fill:SetVertexColor(1, 1, 1, 0.03)
+			b.label:SetTextColor(0.74, 0.78, 0.85)
 			if b.ul then b.ul:Hide() end
 		end
 	end
@@ -1573,7 +1653,17 @@ end
 function RR:UpdateGrid(force)
 	if self.toggleBtn then
 		local n = #self.entries
-		self.toggleBtn.label:SetText(n > 0 and format("|cffd4d8dfRR|r |cff88aa94(%d)|r", n) or "|cffd4d8dfRaidRadar|r")
+		if self.toggleBtn._ndDocked then
+			if self.paused then
+				self.toggleBtn.label:SetText("|cfff59e0bPaused|r")
+			elseif n > 0 then
+				self.toggleBtn.label:SetText(format("|cff4ade80%d|r", n))
+			else
+				self.toggleBtn.label:SetText("|cff8b93a20|r")
+			end
+		else
+			self.toggleBtn.label:SetText(n > 0 and format("|cffd4d8dfRR|r |cff88aa94(%d)|r", n) or "|cffd4d8dfRaidRadar|r")
+		end
 	end
 
 	if not self.frame or not self.frame:IsShown() then return end
@@ -1596,12 +1686,12 @@ function RR:UpdateGrid(force)
 				self:ApplyRowBg(row, IsCursorOverFrame(row), now)
 				if self:IsWhispered(entry.leaderKey, now) then
 					row.wBtn.label:SetText("Sent")
-					row.wBtn.label:SetTextColor(0.30, 1.0, 0.45)
-					row.wBtn:SetBackdropBorderColor(0.25, 0.85, 0.35, 1)
+					row.wBtn.label:SetTextColor(0.28, 0.88, 0.50)
+					if row.wBtn._fill then row.wBtn._fill:SetVertexColor(0.22, 0.80, 0.45, 0.14) end
 				else
 					row.wBtn.label:SetText("Whisper")
-					row.wBtn.label:SetTextColor(0.92, 0.95, 1.0)
-					row.wBtn:SetBackdropBorderColor(0.22, 0.26, 0.32, 1)
+					row.wBtn.label:SetTextColor(0.86, 0.89, 0.94)
+					if row.wBtn._fill then row.wBtn._fill:SetVertexColor(1, 1, 1, 0.05) end
 				end
 			end
 		end
@@ -1668,12 +1758,12 @@ function RR:UpdateGrid(force)
 
 			if self:IsWhispered(entry.leaderKey, now) then
 				row.wBtn.label:SetText("Sent")
-				row.wBtn.label:SetTextColor(0.30, 1.0, 0.45)
-				row.wBtn:SetBackdropBorderColor(0.25, 0.85, 0.35, 1)
+				row.wBtn.label:SetTextColor(0.28, 0.88, 0.50)
+				if row.wBtn._fill then row.wBtn._fill:SetVertexColor(0.22, 0.80, 0.45, 0.14) end
 			else
 				row.wBtn.label:SetText("Whisper")
-				row.wBtn.label:SetTextColor(0.92, 0.95, 1.0)
-				row.wBtn:SetBackdropBorderColor(0.22, 0.26, 0.32, 1)
+				row.wBtn.label:SetTextColor(0.86, 0.89, 0.94)
+				if row.wBtn._fill then row.wBtn._fill:SetVertexColor(1, 1, 1, 0.05) end
 			end
 
 			row:Show()
@@ -1687,71 +1777,122 @@ function RR:CreateDetailWindow()
 	if self.detailFrame then return end
 
 	local df = CreateFrame("Frame", "RaidRadarDetailFrame", UIParent)
-	df:SetSize(440, 230)
+	df:SetSize(420, 206)
 	df:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
 	df:SetFrameStrata("FULLSCREEN_DIALOG")
+	df:SetToplevel(true)
 	df:SetMovable(true)
 	df:EnableMouse(true)
 	df:RegisterForDrag("LeftButton")
 	df:SetClampedToScreen(true)
+	df:SetScript("OnShow", function(self) self:Raise() end)
 	df:SetScript("OnDragStart", df.StartMoving)
 	df:SetScript("OnDragStop", df.StopMovingOrSizing)
-	ApplyBox(df, 0.98)
-	df:SetBackdropBorderColor(0.26, 0.29, 0.34, 1)
+	ApplyBox(df, 0.97)
+	df:SetBackdropColor(0.045, 0.048, 0.062, 0.97)
+	df:SetBackdropBorderColor(0.14, 0.15, 0.19, 1)
 	df:Hide()
 	tinsert(UISpecialFrames, "RaidRadarDetailFrame")
 
-	local hdr = CreateFrame("Frame", nil, df)
-	hdr:SetHeight(26)
-	hdr:SetPoint("TOPLEFT", df, "TOPLEFT", 1, -1)
-	hdr:SetPoint("TOPRIGHT", df, "TOPRIGHT", -1, -1)
-	ApplyBox(hdr, 1)
-	hdr:SetBackdropColor(0.08, 0.11, 0.16, 1)
+	local cr, cg, cb = GetClassRGB()
+	local dGrad = df:CreateTexture(nil, "BACKGROUND")
+	dGrad:SetPoint("TOPLEFT", 1, -1)
+	dGrad:SetPoint("BOTTOMRIGHT", -1, 1)
+	dGrad:SetTexture(WHITE_TEX)
+	dGrad:SetGradientAlpha("VERTICAL", 0.032, 0.034, 0.046, 0.95, 0.072, 0.076, 0.098, 0.95)
 
-	local title = hdr:CreateFontString(nil, "OVERLAY")
-	title:SetFont(FONT, 12, "OUTLINE")
-	title:SetPoint("LEFT", hdr, "LEFT", 10, 0)
+	local dGlow = df:CreateTexture(nil, "BORDER")
+	dGlow:SetHeight(32)
+	dGlow:SetPoint("TOPLEFT", 1, -1)
+	dGlow:SetPoint("TOPRIGHT", -1, -1)
+	dGlow:SetTexture(WHITE_TEX)
+	dGlow:SetGradientAlpha("VERTICAL", cr, cg, cb, 0.0, cr, cg, cb, 0.14)
+
+	local dStripe = df:CreateTexture(nil, "OVERLAY")
+	dStripe:SetHeight(1)
+	dStripe:SetPoint("TOPLEFT", 1, -1)
+	dStripe:SetPoint("TOPRIGHT", -1, -1)
+	dStripe:SetTexture(WHITE_TEX)
+	dStripe:SetVertexColor(cr, cg, cb, 0.95)
+
+	local title = df:CreateFontString(nil, "OVERLAY")
+	SetHUDFont(title, 12.5)
+	title:SetPoint("TOPLEFT", 12, -8)
 	df.title = title
 
-	local closeBtn = CreateMiniButton(hdr, 20, 18, "X")
-	closeBtn:SetPoint("RIGHT", hdr, "RIGHT", -4, 0)
-	closeBtn.label:SetTextColor(1, 0.4, 0.4)
+	local closeBtn = CreateFrame("Button", nil, df)
+	closeBtn:SetSize(20, 20)
+	closeBtn:SetPoint("TOPRIGHT", -6, -5)
+	local cBg = closeBtn:CreateTexture(nil, "BACKGROUND")
+	cBg:SetAllPoints(closeBtn)
+	cBg:SetTexture(WHITE_TEX)
+	cBg:SetVertexColor(0.85, 0.22, 0.24, 0)
+	local cFS = closeBtn:CreateFontString(nil, "OVERLAY")
+	SetHUDFont(cFS, 13)
+	cFS:SetPoint("CENTER", 0, 0)
+	cFS:SetText("×")
+	cFS:SetTextColor(0.55, 0.58, 0.66)
+	closeBtn:SetScript("OnEnter", function() cBg:SetVertexColor(0.85, 0.22, 0.24, 0.24); cFS:SetTextColor(1, 0.55, 0.55) end)
+	closeBtn:SetScript("OnLeave", function() cBg:SetVertexColor(0.85, 0.22, 0.24, 0); cFS:SetTextColor(0.55, 0.58, 0.66) end)
 	closeBtn:SetScript("OnClick", function() df:Hide() end)
 
+	local hSep = df:CreateTexture(nil, "ARTWORK")
+	hSep:SetHeight(1)
+	hSep:SetPoint("TOPLEFT", 0, -28)
+	hSep:SetPoint("TOPRIGHT", 0, -28)
+	hSep:SetTexture(WHITE_TEX)
+	hSep:SetVertexColor(1, 1, 1, 0.06)
+
 	local meta = df:CreateFontString(nil, "OVERLAY")
-	meta:SetFont(FONT, 10, "OUTLINE")
-	meta:SetPoint("TOPLEFT", df, "TOPLEFT", 12, -34)
-	meta:SetPoint("TOPRIGHT", df, "TOPRIGHT", -12, -34)
+	SetHUDFont(meta, 10.5)
+	meta:SetPoint("TOPLEFT", df, "TOPLEFT", 12, -36)
+	meta:SetPoint("TOPRIGHT", df, "TOPRIGHT", -12, -36)
 	meta:SetJustifyH("LEFT")
 	df.meta = meta
 
 	local rolesFS = df:CreateFontString(nil, "OVERLAY")
-	rolesFS:SetFont(FONT, 10, "OUTLINE")
+	SetHUDFont(rolesFS, 10)
 	rolesFS:SetPoint("TOPLEFT", df, "TOPLEFT", 12, -52)
 	rolesFS:SetPoint("TOPRIGHT", df, "TOPRIGHT", -12, -52)
 	rolesFS:SetJustifyH("LEFT")
+	rolesFS:SetTextColor(0.72, 0.78, 0.88)
 	df.rolesFS = rolesFS
 
 	local msgBox = CreateFrame("Frame", nil, df)
-	msgBox:SetPoint("TOPLEFT", df, "TOPLEFT", 12, -72)
-	msgBox:SetPoint("BOTTOMRIGHT", df, "BOTTOMRIGHT", -12, 42)
-	ApplyBox(msgBox, 1)
-	msgBox:SetBackdropColor(0.03, 0.04, 0.06, 1)
-	msgBox:SetBackdropBorderColor(0.16, 0.22, 0.28, 1)
+	msgBox:SetPoint("TOPLEFT", df, "TOPLEFT", 12, -70)
+	msgBox:SetPoint("BOTTOMRIGHT", df, "BOTTOMRIGHT", -12, 40)
+	local mBg = msgBox:CreateTexture(nil, "BACKGROUND")
+	mBg:SetAllPoints(msgBox)
+	mBg:SetTexture(WHITE_TEX)
+	mBg:SetVertexColor(0, 0, 0, 0.28)
+	local mAccent = msgBox:CreateTexture(nil, "ARTWORK")
+	mAccent:SetWidth(2)
+	mAccent:SetPoint("TOPLEFT", 0, 0)
+	mAccent:SetPoint("BOTTOMLEFT", 0, 0)
+	mAccent:SetTexture(WHITE_TEX)
+	mAccent:SetVertexColor(cr, cg, cb, 0.55)
 
 	local fullMsg = msgBox:CreateFontString(nil, "OVERLAY")
-	fullMsg:SetFont(FONT, 11, "")
-	fullMsg:SetPoint("TOPLEFT", msgBox, "TOPLEFT", 8, -8)
+	SetHUDFont(fullMsg, 11)
+	fullMsg:SetPoint("TOPLEFT", msgBox, "TOPLEFT", 10, -8)
 	fullMsg:SetPoint("BOTTOMRIGHT", msgBox, "BOTTOMRIGHT", -8, 8)
 	fullMsg:SetJustifyH("LEFT")
 	fullMsg:SetJustifyV("TOP")
-	fullMsg:SetTextColor(0.95, 0.96, 0.98)
+	fullMsg:SetTextColor(0.92, 0.94, 0.97)
 	df.fullMsg = fullMsg
 
-	local btnWhisper = CreateMiniButton(df, 134, 24, "1-Click Whisper")
+	local btnWhisper = CreateMiniButton(df, 114, 22, "Whisper")
 	btnWhisper:SetPoint("BOTTOMLEFT", df, "BOTTOMLEFT", 12, 10)
-	btnWhisper.label:SetTextColor(0.30, 1.0, 0.50)
-	btnWhisper:SetBackdropBorderColor(0.20, 0.75, 0.35, 1)
+	btnWhisper._fill:SetVertexColor(0.16, 0.72, 0.38, 0.18)
+	btnWhisper.label:SetTextColor(0.45, 0.96, 0.64)
+	btnWhisper:SetScript("OnEnter", function(self)
+		self._fill:SetVertexColor(0.16, 0.72, 0.38, 0.30)
+		self.label:SetTextColor(0.70, 1, 0.80)
+	end)
+	btnWhisper:SetScript("OnLeave", function(self)
+		self._fill:SetVertexColor(0.16, 0.72, 0.38, 0.18)
+		self.label:SetTextColor(0.45, 0.96, 0.64)
+	end)
 	btnWhisper:SetScript("OnClick", function()
 		if df.entry then
 			RR:WhisperLeader(df.entry)
@@ -1759,7 +1900,7 @@ function RR:CreateDetailWindow()
 		end
 	end)
 
-	local btnChat = CreateMiniButton(df, 108, 24, "Custom /w")
+	local btnChat = CreateMiniButton(df, 88, 22, "Custom /w")
 	btnChat:SetPoint("LEFT", btnWhisper, "RIGHT", 6, 0)
 	btnChat:SetScript("OnClick", function()
 		if df.entry and ChatFrame_OpenChat then
@@ -1767,7 +1908,7 @@ function RR:CreateDetailWindow()
 		end
 	end)
 
-	local btnWho = CreateMiniButton(df, 78, 24, "/who")
+	local btnWho = CreateMiniButton(df, 56, 22, "/who")
 	btnWho:SetPoint("LEFT", btnChat, "RIGHT", 6, 0)
 	btnWho:SetScript("OnClick", function()
 		if df.entry and SendWho then
@@ -1775,9 +1916,17 @@ function RR:CreateDetailWindow()
 		end
 	end)
 
-	local btnRemove = CreateMiniButton(df, 78, 24, "Remove")
+	local btnRemove = CreateMiniButton(df, 64, 22, "Remove")
 	btnRemove:SetPoint("BOTTOMRIGHT", df, "BOTTOMRIGHT", -12, 10)
-	btnRemove.label:SetTextColor(1, 0.45, 0.45)
+	btnRemove.label:SetTextColor(0.92, 0.45, 0.45)
+	btnRemove:SetScript("OnEnter", function(self)
+		self._fill:SetVertexColor(0.85, 0.22, 0.24, 0.20)
+		self.label:SetTextColor(1, 0.58, 0.58)
+	end)
+	btnRemove:SetScript("OnLeave", function(self)
+		self._fill:SetVertexColor(1, 1, 1, 0.04)
+		self.label:SetTextColor(0.92, 0.45, 0.45)
+	end)
 	btnRemove:SetScript("OnClick", function()
 		if df.entry then
 			local key = df.entry.leaderKey
