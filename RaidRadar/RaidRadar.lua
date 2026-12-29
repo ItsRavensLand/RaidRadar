@@ -185,6 +185,47 @@ function RR:GetPlayerGearScore()
 	return 0, "GS"
 end
 
+local function GetTalentRankByName(tab, targetName)
+	if not GetNumTalents or not GetTalentInfo then return 0 end
+	local count = GetNumTalents(tab) or 0
+	for i = 1, count do
+		local name, _, _, _, rank = GetTalentInfo(tab, i)
+		if name == targetName then
+			return tonumber(rank) or 0
+		end
+	end
+	return 0
+end
+
+local function DetectPlayerRole(classFile, t1, t2, t3)
+	if classFile == "MAGE" or classFile == "WARLOCK" or classFile == "ROGUE" or classFile == "HUNTER" then
+		return "DPS"
+	elseif classFile == "PRIEST" then
+		return (t3 > t1 and t3 > t2) and "DPS" or "Heal"
+	elseif classFile == "SHAMAN" then
+		return (t3 > t1 and t3 > t2) and "Heal" or "DPS"
+	elseif classFile == "PALADIN" then
+		if t1 >= t2 and t1 >= t3 then return "Heal" end
+		if t2 >= t1 and t2 >= t3 then return "Tank" end
+		return "DPS"
+	elseif classFile == "WARRIOR" then
+		return (t3 >= t1 and t3 >= t2) and "Tank" or "DPS"
+	elseif classFile == "DRUID" then
+		if t3 >= t1 and t3 >= t2 then return "Heal" end
+		if t1 >= t2 and t1 >= t3 then return "DPS" end
+		return (GetTalentRankByName(2, "Protector of the Pack") > 0) and "Tank" or "DPS"
+	elseif classFile == "DEATHKNIGHT" then
+		local bladeBarrier = GetTalentRankByName(1, "Blade Barrier")
+		local toughness = GetTalentRankByName(2, "Toughness")
+		local anticipation = GetTalentRankByName(3, "Anticipation")
+		if bladeBarrier >= 5 and (toughness >= 5 or anticipation >= 3) then
+			return "Tank"
+		end
+		return "DPS"
+	end
+	return "DPS"
+end
+
 function RR:GetPlayerSpecString()
 	local _, classFile = UnitClass("player")
 	local classShort = CLASS_SHORT[classFile] or UnitClass("player") or "Player"
@@ -204,7 +245,8 @@ function RR:GetPlayerSpecString()
 	end
 
 	local gs, gsTag = self:GetPlayerGearScore()
-	local roleStr = self.roleOverride and (" " .. self.roleOverride) or ""
+	local effectiveRole = (self.roleOverride and self.roleOverride ~= "Auto") and self.roleOverride or DetectPlayerRole(classFile, t1, t2, t3)
+	local roleStr = (effectiveRole and effectiveRole ~= "") and (" " .. effectiveRole) or ""
 	local specPart = (bestName ~= "") and (bestName .. " " .. classShort) or classShort
 	local treePart = format("%d/%d/%d", t1, t2, t3)
 	local scorePart = (gs > 0) and format(" - %d %s", gs, gsTag) or ""
@@ -1059,7 +1101,11 @@ function RR:CreateUI()
 		rUL:Hide()
 		rb.ul = rUL
 
-		rb.roleVal = (rName == "Auto") and nil or rName
+		if rName == "Auto" then
+			rb.roleVal = nil
+		else
+			rb.roleVal = rName
+		end
 		rb:SetScript("OnEnter", function(self)
 			if not self.activeHighlight then
 				self._fill:SetVertexColor(1, 1, 1, 0.07)
